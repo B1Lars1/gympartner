@@ -86,6 +86,17 @@ test('biblioteket dekker øktene, og hver øvelse med tall har alternativer', as
   LIBRARY.filter(store.isLogged).forEach((e) => assert.ok(store.alternativesTo(e.id).length >= 2, e.id));
 });
 
+test('alle øvelser har illustrasjon og 2–4 steg', async () => {
+  const { LIBRARY } = await import('../js/data/exercises.js');
+  const { hasFigure } = await import('../js/figures.js');
+  const { HOWTO } = await import('../js/data/howto.js');
+  const without = ['oppvarming', 'intervaller', 'toying'];
+  for (const { id } of LIBRARY.filter((e) => !without.includes(e.id))) {
+    assert.ok(hasFigure(id), `${id} mangler illustrasjon`);
+    assert.ok(HOWTO[id]?.length >= 2 && HOWTO[id].length <= 4, `${id} mangler steg`);
+  }
+});
+
 test('målet følger antall sett', () => {
   const draft = store.buildDraft('okt1');
   const thrust = draft.entries.find((e) => e.exerciseId === 'hip-thrust');
