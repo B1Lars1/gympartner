@@ -15,7 +15,7 @@ const empty = () => ({
   sessions: [],
   drafts: {},
   timers: null, // null = standardoppsettet fra PRESETS
-  settings: { sound: 'always', volume: 1, planStart: null, lastBackup: null },
+  settings: { sound: 'always', planStart: null, lastBackup: null },
 });
 
 let state = load();

@@ -20,6 +20,7 @@ const FILES = [
   'js/pages/stats.js',
   'js/timer/engine.js',
   'js/timer/audio.js',
+  'js/timer/editor.js',
   'fonts/gilda-display.woff2',
   'fonts/hanken-grotesk.woff2',
   'icons/icon-180.png',

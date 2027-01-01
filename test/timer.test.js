@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { Run, buildPlan, positionAt, nextStart, prevStart, cueList, describe, phaseName, LEAD } = await import('../js/timer/engine.js');
+const { RATE, synth, wavParts } = await import('../js/timer/audio.js');
+const { PRESETS } = await import('../js/data/presets.js');
+
+const preset = (id) => PRESETS.find((p) => p.id === id);
+const make = (over) => ({ name: 'Test', warmup: 0, rest: 0, cooldown: 0, cycles: [{ sets: 1, high: 10, low: 0 }], ...over });
+const cuesIn = (plan, from, to) => cueList(plan).filter((c) => c.at >= from && c.at < to).map((c) => [c.at - from, c.type]);
+
+test('fasene ligger kant i kant, og økter uten oppvarming får tid til å gjøre seg klar', () => {
+  const ida = buildPlan(preset('ida'));
+  assert.equal(ida.lead, 0);
+  assert.equal(ida.end, 1695);
+  ida.phases.forEach((p, i) => assert.equal(p.start, i ? ida.phases[i - 1].end : 0));
+
+  const mage = buildPlan(preset('mage'));
+  assert.equal(mage.phases[0].kind, 'ready');
+  assert.equal(mage.end, 560 + LEAD);
+  assert.equal(positionAt(mage, 0).left, 560);
+});
+
+test('visningen teller ned til 1 og bytter fase nøyaktig på signalet', () => {
+  const plan = buildPlan(preset('ida'));
+  const at = (t) => { const p = positionAt(plan, t); return [p.phase.kind, p.count, p.left]; };
+  assert.deepEqual(at(0), ['warmup', 600, 1695]);
+  assert.deepEqual(at(0.5), ['warmup', 600, 1695]);
+  assert.deepEqual(at(599), ['warmup', 1, 1096]);
+  assert.deepEqual(at(599.9), ['warmup', 1, 1096]);
+  assert.deepEqual(at(599.99), ['high', 40, 1095]);
+  assert.deepEqual(at(600), ['high', 40, 1095]);
+  assert.deepEqual(at(640), ['low', 20, 1055]);
+  assert.equal(positionAt(plan, 1694.9).done, false);
+  assert.equal(positionAt(plan, 1695).done, true);
+  assert.equal(positionAt(plan, 99999).done, true);
+});
+
+test('neste og forrige', () => {
+  const plan = buildPlan(preset('ida'));
+  assert.equal(nextStart(plan, 12), 600);
+  assert.equal(nextStart(plan, 600), 640);
+  assert.equal(nextStart(plan, 1690), 1695);
+  assert.equal(prevStart(plan, 645), 640);
+  assert.equal(prevStart(plan, 641), 600);
+  assert.equal(prevStart(plan, 2), 0);
+  assert.equal(prevStart(plan, 400), 0);
+});
+
+test('signaler: nedtelling de tre siste sekundene, og ulik lyd for hardt og rolig', () => {
+  const plan = buildPlan(make({ warmup: 20, cooldown: 10, cycles: [{ sets: 2, high: 10, low: 5 }] }));
+  assert.deepEqual(cuesIn(plan, 0, 20), [[0, 'ease'], [17, 'tick'], [18, 'tick'], [19, 'tick']]);
+  assert.deepEqual(cuesIn(plan, 20, 30), [[0, 'go'], [7, 'tick'], [8, 'tick'], [9, 'tick']]);
+  assert.deepEqual(cuesIn(plan, 30, 35), [[0, 'ease'], [2, 'tick'], [3, 'tick'], [4, 'tick']]);
+  assert.deepEqual(cueList(plan).at(-1), { at: plan.end, type: 'finish' });
+});
+
+test('korte faser får færre tikk, og signalene overlapper aldri', () => {
+  const plan = buildPlan(make({ cycles: [{ sets: 2, high: 1, low: 2 }, { sets: 2, high: 3, low: 4 }] }));
+  assert.deepEqual(cuesIn(plan, 5, 8), [[0, 'go'], [1, 'ease'], [2, 'tick']]);
+  assert.deepEqual(cuesIn(plan, 11, 14), [[0, 'go'], [1, 'tick'], [2, 'tick']]);
+  for (const p of [plan, ...PRESETS.map(buildPlan)]) {
+    cueList(p).forEach((c, i, all) => {
+      if (i) assert.ok(all[i - 1].at + synth(all[i - 1].type, RATE).length / RATE < c.at, `${all[i - 1].type} → ${c.type}`);
+    });
+  }
+});
+
+test('mageøkta: startsignal for hver øvelse, navn på fasene og signal for å bytte side', () => {
+  const plan = buildPlan(preset('mage'));
+  const highs = plan.phases.filter((p) => p.kind === 'high');
+  assert.equal(highs.length, 8);
+  assert.equal(phaseName(highs[0]), 'Dead bug');
+  assert.equal(cueList(plan).filter((c) => c.type === 'go').length, 8);
+  assert.deepEqual(cueList(plan).filter((c) => c.type === 'switch').map((c) => c.at), [highs[3].start + 20, highs[7].start + 20]);
+});
+
+test('beskrivelsene er korte og riktige', () => {
+  assert.deepEqual(PRESETS.map(describe), [
+    '3 serier · 40/20, 30/15, 20/10',
+    '5 serier · 20/10, 40/20, 20/10, 40/20, 30/30',
+    '2 serier · 10 × 40/20',
+    '3 serier · 2:00/1:00, 1:00/0:30, 30/30',
+    '4 drag · 4:00/1:00',
+    '5 drag · 1:00/1:00',
+    '2 runder · 4 øvelser à 40 sek',
+  ]);
+});
+
+test('lydsporet er gyldig WAV med signalene på riktig sted og stillhet ellers', async () => {
+  const plan = buildPlan(make({ warmup: 12, cycles: [{ sets: 3, high: 10, low: 5 }] }));
+  const cues = cueList(plan);
+  const bytes = new Uint8Array(await new Blob(wavParts(cues, plan.end + 4)).arrayBuffer());
+  const v = new DataView(bytes.buffer);
+  const text = (at) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  assert.deepEqual([text(0), text(8), text(12), text(36)], ['RIFF', 'WAVE', 'fmt ', 'data']);
+  assert.equal(v.getUint32(4, true), bytes.length - 8);
+  assert.equal(v.getUint32(24, true), RATE);
+  assert.equal(v.getUint16(34, true), 8);
+  assert.equal(v.getUint32(40, true), (plan.end + 4) * RATE);
+  assert.equal(bytes.length, 44 + (plan.end + 4) * RATE);
+
+  const pcm = bytes.subarray(44);
+  const loud = (from, to) => pcm.subarray(from * RATE, to * RATE).some((x) => Math.abs(x - 128) > 90);
+  const silent = (from, to) => pcm.subarray(from * RATE, to * RATE).every((x) => x === 128);
+  cues.forEach((c, i) => {
+    const end = c.at + synth(c.type, RATE).length / RATE;
+    assert.ok(loud(c.at, c.at + .1), `${c.type} på ${c.at}`);
+    assert.ok(silent(Math.ceil(end * RATE) / RATE, cues[i + 1]?.at ?? plan.end + 4), `stille etter ${c.at}`);
+  });
+  assert.ok(silent(1, 9));
+});
+
+test('signalene har myke kanter, så det ikke klikker', () => {
+  for (const type of ['tick', 'go', 'ease', 'switch', 'finish']) {
+    const s = synth(type, RATE);
+    assert.ok(Math.abs(s[0]) < .01 && Math.abs(s.at(-1)) < .05, type);
+    assert.ok(Math.max(...s.map(Math.abs)) > .95, type);
+  }
+});
+
+test('økta følger klokka over faseskifter og i bakgrunnen, og teller bare det som er gjort', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1e12 });
+  const run = new Run();
+  let finished = 0;
+  run.onfinish = () => { finished++; };
+  const kinds = [];
+  run.subscribe((r) => { if (r.active) kinds.push(`${r.status} ${r.position().phase.kind}`); });
+  run.start(make({ warmup: 60, cooldown: 30, cycles: [{ sets: 2, high: 20, low: 10 }] }), { sound: 'off' });
+
+  t.mock.timers.tick(10_000);
+  run.next();
+  assert.equal(run.position().count, 20);
+  t.mock.timers.tick(25_000);
+  assert.equal(run.position().phase.kind, 'low');
+  run.pause();
+  t.mock.timers.tick(600_000);
+  assert.equal(run.position().count, 5);
+  run.resume();
+
+  t.mock.timers.setTime(Date.now() + 30_000); // låst skjerm: ingen timere, bare klokka
+  run.tick();
+  assert.equal(run.position().phase.kind, 'low');
+  run.start(preset('ida'), { sound: 'off' });
+  assert.equal(run.plan.timer.name, 'Test', 'kan ikke starte to');
+
+  for (let i = 0; i < 40; i++) t.mock.timers.tick(1000);
+  assert.equal(run.status, 'finished');
+  assert.equal(finished, 1);
+  assert.deepEqual(run.summary(), { sec: 100, hard: 40, sets: 2, setsTotal: 2, mostlyDone: true });
+  assert.deepEqual(kinds, ['running warmup', 'running high', 'running low', 'paused low', 'running low', 'running low', 'running cooldown']);
+});
+
+test('å avslutte før tida gir ingen fullføring', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1e12 });
+  const run = new Run();
+  run.onfinish = () => assert.fail('skal ikke kalles');
+  run.start(preset('mandag'), { sound: 'off' });
+  t.mock.timers.tick((LEAD + 50) * 1000);
+  run.stop();
+  assert.deepEqual(run.summary(), { sec: 50, hard: 50, sets: 1, setsTotal: 5, mostlyDone: false });
+  run.clear();
+  assert.equal(run.status, 'idle');
+});
