@@ -8,39 +8,47 @@
 export const RATE = 8000;
 const FULL = 32767; // 16 bit
 
-// Signalene som toner: [frekvens, start, varighet]. De ligger der øret er mest følsomt (1,5–3 kHz),
-// for de skal skjære gjennom musikk, og telefonhøyttaleren er svak under 800 Hz.
+// Signalene som toner: [frekvens, start, varighet]. Hver tone har en oktav under seg for tyngde og sterke overtoner
+// over, for telefonhøyttaleren gjengir lite under 500 Hz. Der hører øret bassen gjennom overtonene.
 const NOTES = {
-  start: [[1568, 0, .14], [2093, .17, .4]],
-  tick: [[1760, 0, .16]],
-  go: [[1568, 0, .13], [2093, .14, .13], [2637, .28, .6]],
-  ease: [[2093, 0, .24], [1568, .25, .6]],
-  switch: [[2349, 0, .12], [1760, .14, .12], [2349, .28, .12], [1760, .42, .12], [2349, .56, .2]],
-  finish: [[1568, 0, .16], [1976, .17, .16], [2349, .34, .16], [3136, .51, .4], [2349, .95, .16], [3136, 1.12, 1.3]],
+  start: [[784, 0, .2], [1175, .18, .5]],
+  tick: [[784, 0, .22]],
+  go: [[784, 0, .16], [988, .15, .16], [1568, .3, .65]],
+  ease: [[1175, 0, .28], [784, .26, .6]],
+  bell: [[784, 0, 1.1], [784, .55, 2]],
+  switch: [[1175, 0, .15], [880, .15, .15], [1175, .3, .15], [880, .45, .15], [1175, .6, .24]],
+  finish: [[784, 0, .18], [988, .17, .18], [1175, .34, .18], [1568, .51, .42], [1175, .95, .18], [1568, 1.12, 1.3]],
 };
-const PARTIALS = [1, .5, .35, .2];
+const TONE = [[.25, .3], [.5, .8], [1, 1], [2, 1.1], [3, .8], [4, .5]]; // [ganger frekvensen, styrke]
+// En klokke har overtoner som ikke går opp, og de lyse dør ut først: [ganger frekvensen, styrke, hvor fort den dør ut]
+const BELL = [[.25, .4, 1.2], [.5, .8, 1.2], [1, 1, 1.6], [1.19, .5, 2], [1.5, .4, 2.4], [2, 1, 2], [2.74, .8, 3], [3.76, .5, 4.5], [5.4, .25, 8]];
+const THUMP = { from: 190, to: 70, sec: .14 }; // et slag i bunnen, som en basstromme
 
-/** Ett signal som Float32Array, normalisert til nær full styrke. */
+const sine = (f, t) => Math.sin(2 * Math.PI * f * t);
+
+/** Ett signal som Float32Array, tett og normalisert til nær full styrke. */
 export function synth(type, rate) {
   const notes = NOTES[type];
   const [, lastStart, lastDur] = notes.at(-1);
   const out = new Float32Array(Math.ceil((lastStart + lastDur) * rate));
+  const isBell = type === 'bell';
   for (const [freq, start, dur] of notes) {
     const from = Math.round(start * rate);
     const n = Math.min(Math.round(dur * rate), out.length - from);
+    const partials = (isBell ? BELL : TONE).filter(([k]) => freq * k < rate * .45);
     for (let i = 0; i < n; i++) {
       const t = i / rate;
-      const envelope = Math.min(1, t / .004, (n - i) / rate / .03) * (1 - .4 * t / dur);
+      const edge = Math.min(1, t / .004, (n - i) / rate / .04);
       let x = 0;
-      PARTIALS.forEach((amp, k) => {
-        const f = freq * (k + 1);
-        if (f < rate * .45) x += amp * Math.sin(2 * Math.PI * f * t);
-      });
-      out[from + i] = x * envelope;
+      for (const [k, amp, decay] of partials) x += amp * sine(freq * k, t) * (isBell ? Math.exp(-decay * t) : 1 - .35 * t / dur);
+      if (t < THUMP.sec) x += 1.8 * Math.sin(2 * Math.PI * (THUMP.to * t + (THUMP.from - THUMP.to) * .03 * (1 - Math.exp(-t / .03)))) * (1 - t / THUMP.sec);
+      out[from + i] += x * edge;
     }
   }
+  // Myk metning løfter det svake opp mot det sterke. Det gir kraft uten å sprake.
   const peak = out.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
-  return out.map((x) => x * .97 / peak);
+  const drive = isBell ? 4 : 6;
+  return out.map((x) => .97 * Math.tanh(drive * x / peak) / Math.tanh(drive));
 }
 
 const memo = (fn) => { const seen = {}; return (key) => (seen[key] ??= fn(key)); };
@@ -90,9 +98,12 @@ export function wavParts(cues, sec) {
 
 // ---------- Avspillere ----------
 
-function setAudioSession(type) {
+// Er typen «auto», kan iOS stanse musikken fra andre apper når vi spiller, og når vi slutter. Derfor er den alltid
+// «ambient» (spiller oppå), fra appen åpnes, og bare noe annet mens en økt uten musikk går.
+function setAudioSession(type = 'ambient') {
   try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* eldre iOS */ }
 }
+setAudioSession();
 
 class TrackPlayer {
   #wanted = false; // skal det spille? Avvik betyr at telefonen har grepet inn.
@@ -155,7 +166,7 @@ class TrackPlayer {
     this.audio.removeAttribute('src');
     this.audio.load();
     URL.revokeObjectURL(this.url);
-    setAudioSession('auto');
+    setAudioSession();
   }
 }
 
@@ -190,10 +201,9 @@ class ClockPlayer {
   destroy() { this.pause(); }
 }
 
-// Lyse overtoner og myk metning gir mest mulig gjennomslag, for musikken kan ikke dempes herfra.
 const BUFFER_RATE = 44100;
 const buffer = memo((type) => {
-  const data = synth(type, BUFFER_RATE).map((x) => Math.tanh(2 * x) / Math.tanh(2));
+  const data = synth(type, BUFFER_RATE);
   const b = new AudioBuffer({ length: data.length, sampleRate: BUFFER_RATE });
   b.copyToChannel(data, 0);
   return b;
@@ -205,7 +215,7 @@ class MixPlayer extends ClockPlayer {
   #off = new AbortController();
   #woke = 0;
 
-  constructor(cues, on, session = 'ambient') {
+  constructor(cues, on, session) {
     super({ ontick: () => { this.#sync(); on.ontick(); } });
     setAudioSession(session); // må stå før AudioContext lages
     this.cues = cues;
@@ -282,7 +292,7 @@ class MixPlayer extends ClockPlayer {
     clearTimeout(this.tail);
     this.pause();
     this.ctx.close().catch(() => {});
-    setAudioSession('auto');
+    setAudioSession();
   }
 }
 
@@ -304,9 +314,9 @@ export function createPlayer(sound, cues, sec, on) {
   return Object.fromEntries(['time', 'play', 'pause', 'seek', 'release', 'destroy'].map((name) => [name, (t) => player[name](t)]));
 }
 
-const DEMO = [[.25, 'start'], [2, 'tick'], [3, 'tick'], [4, 'tick'], [5, 'go'], [7, 'ease']].map(([at, type]) => ({ at, type }));
+const DEMO = [[.25, 'start'], [2, 'tick'], [3, 'tick'], [4, 'tick'], [5, 'go'], [7, 'bell']].map(([at, type]) => ({ at, type }));
 
-/** Spiller startsignal, nedtelling, hardt og rolig gjennom nøyaktig samme avspiller som økta. Returnerer en stoppfunksjon. */
+/** Spiller startsignal, nedtelling, hardt og ringeklokka gjennom nøyaktig samme avspiller som økta. Returnerer en stoppfunksjon. */
 export function playDemo(sound, { onend, onfail }) {
   let over = false;
   const end = () => {
@@ -315,8 +325,8 @@ export function playDemo(sound, { onend, onfail }) {
     player.destroy();
     onend();
   };
-  const player = createPlayer(sound, DEMO, 9, {
-    ontick: () => { if (player.time() >= 8) end(); },
+  const player = createPlayer(sound, DEMO, 11, {
+    ontick: () => { if (player.time() >= 10) end(); },
     onpause: end,
     onplay: () => {},
     onfail,

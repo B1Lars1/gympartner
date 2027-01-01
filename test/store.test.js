@@ -12,7 +12,7 @@ test('intervallene har samme totaltid som i appen hun bruker i dag', () => {
   const min = (m, s = 0) => m * 60 + s;
   assert.deepEqual(total, {
     ida: min(28, 15), jj: min(47, 30), gerilja: min(37), pyramide: min(38, 30), '4x4': min(30),
-    mage: min(9, 20),
+    mage: min(11, 20),
   });
 });
 
@@ -139,7 +139,7 @@ test('er økta fullført før timeren er ferdig, føres intervallene på den lag
   const s = await freshStore('fullfort');
   const id = s.draftId('okt3');
   const draft = s.buildDraft('okt3');
-  entryIn(draft, 'oppvarming').sets[0].done = true;
+  entryIn(draft, 'toying').sets[0].done = true;
   s.saveDraft(draft);
   s.finishDraft('okt3');
   s.saveDraft(s.buildDraft('okt3')); // selv om hun alt er i gang med neste
@@ -264,7 +264,49 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
   assert.deepEqual(s.getTimers().map((t) => t.name), ['Mandag 8'], 'bare den hun har endret selv');
   assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
   s.setSettings({});
-  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 2);
+  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 3);
+});
+
+test('data fra versjon 2: nye standarder kommer inn, men det hun har endret selv, blir stående', async () => {
+  const mage = (low) => ({ id: 'mage', name: 'Mageøkt', warmup: 0, rest: 120, cooldown: 0, cycles: [{ sets: 1, high: 40, low, labels: ['Dead bug'] }] });
+  const workout = (id, ...parts) => ({ id, name: id, title: '', parts });
+  const old = (reps, low) => JSON.stringify({
+    version: 2, sessions: [], drafts: {}, exercises: [], settings: { sound: 'mix' }, timers: [mage(low)],
+    workouts: [
+      workout('okt2', { title: 'Styrke', items: [{ exerciseId: 'tricepspress', sets: 2, reps }] }, { title: 'Mageøkt', timerId: 'mage', rounds: true, note: '4 min pause mellom rundene', items: [] }),
+      workout('okt3', { title: 'Pyramideintervaller på tredemølle', plan: true, items: [{ exerciseId: 'oppvarming', sets: 1, detail: '5 min rolig gange' }, { exerciseId: 'intervaller', sets: 1, timerId: 'plan' }] }),
+    ],
+  });
+  const s = await freshStore('v2', old([12, 12], 0));
+  const [styrke, mageøkt] = s.getWorkout('okt2').parts;
+  assert.deepEqual([styrke.items[0].sets, styrke.items[0].reps, mageøkt.note], [3, [10, 10], undefined]);
+  assert.deepEqual([s.getTimer('mage').cycles[0].low, s.getTimer('mage').rest], [20, 120]);
+  const [part] = s.getWorkout('okt3').parts;
+  assert.deepEqual([part.title, part.items.map((x) => x.exerciseId)], ['Intervaller', ['intervaller']]);
+
+  const own = await freshStore('v2egen', old([8, 8], 15));
+  assert.deepEqual([own.getWorkout('okt2').parts[0].items[0].sets, own.getTimer('mage').cycles[0].low], [2, 15]);
+});
+
+test('endrer hun målet, fylles det nye ut neste gang, med vekten hun hadde sist', async () => {
+  const s = await freshStore('mål');
+  const train = () => {
+    const draft = s.buildDraft('okt1');
+    Object.assign(entryIn(draft, 'kneboy').sets[0], { kg: 50, reps: 12, done: true });
+    s.saveDraft(draft);
+    s.finishDraft('okt1');
+  };
+  const first = () => { const { kg, reps } = entryIn(s.buildDraft('okt1'), 'kneboy').sets[0]; return [kg, reps]; };
+  train();
+  assert.deepEqual(first(), [50, 12]);
+  await new Promise((r) => setTimeout(r, 5));
+  const workout = s.getWorkout('okt1');
+  workout.parts[0].items.find((x) => x.exerciseId === 'kneboy').reps = [8, 8];
+  s.saveWorkout(workout);
+  assert.deepEqual(first(), [50, 8]);
+  await new Promise((r) => setTimeout(r, 5));
+  train();
+  assert.deepEqual(first(), [50, 12]);
 });
 
 test('en økt som fullføres en annen dag, får ikke en varighet på flere døgn', async () => {

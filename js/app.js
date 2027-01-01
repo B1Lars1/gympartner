@@ -2,7 +2,7 @@
 //
 // Ruter (hash):
 //   #hjem  #ny (velg økt)  #okt-<workoutId>  #rediger-<workoutId>  #rediger-ny
-//   #timer  #timer-<timerId>[~<workoutId>]  #statistikk  #logg-<sessionId>
+//   #timer-<timerId>[~<workoutId>]  #statistikk  #logg-<sessionId>
 // En side er en funksjon (root, param) som fyller root, og kan returnere en oppryddingsfunksjon.
 
 import { homePage, pickPage } from './pages/home.js';
@@ -15,7 +15,6 @@ import { h, icon, toast } from './ui.js';
 
 const TABS = [
   { id: 'hjem', label: 'Trening', glyph: () => icon('dumbbell') },
-  { id: 'timer', label: 'Intervaller', glyph: () => icon('timer') },
   { id: 'statistikk', label: 'Statistikk', glyph: () => icon('chart') },
 ];
 
@@ -34,7 +33,7 @@ function resolve() {
     ny: { tab: 'hjem', page: pickPage },
     okt: { tab: 'hjem', page: workoutPage, param },
     rediger: { tab: 'hjem', page: editPage, param },
-    timer: { tab: 'timer', page: timerPage, param },
+    timer: { tab: 'hjem', page: timerPage, param },
     statistikk: { tab: 'statistikk', page: statsPage },
     logg: { tab: 'statistikk', page: sessionPage, param },
   }[name];

@@ -3,6 +3,7 @@
 // Oppbygging: oppvarming → for hver syklus: sets × (high + low) → nedtrapping.
 // `rest` ligger mellom syklusene, ikke etter den siste. Siste `low` er med.
 // Faser på 0 sekunder hoppes over. `labels` (valgfritt) navngir hvert drag, og `highs` gir hvert drag sin egen tid.
+// Med `labels` er `low` pausen mellom øvelsene. Etter den siste i runden kommer `rest` med en gang.
 
 export const PRESETS = [
   { id: 'ida', name: 'Idas intervalløkt', warmup: 600, rest: 60, cooldown: 300, cycles: [
@@ -30,9 +31,9 @@ export const PRESETS = [
     { sets: 4, high: 240, low: 60 },
   ] }, // 30:00
   { id: 'mage', name: 'Mageøkt', warmup: 0, rest: 240, cooldown: 0, cycles: [
-    { sets: 4, high: 40, low: 0, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
-    { sets: 4, high: 40, low: 0, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
-  ] }, // 9:20
+    { sets: 4, high: 40, low: 20, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
+    { sets: 4, high: 40, low: 20, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
+  ] }, // 11:20
 ];
 
 /** Flat liste av faser: { kind: 'warmup'|'high'|'low'|'rest'|'cooldown', sec, cycle, set, sets, cycles, label } */
@@ -45,7 +46,7 @@ export function phasesOf(timer) {
     for (let s = 1; s <= c.sets; s++) {
       const at = { cycle: i + 1, set: s, sets: c.sets };
       add('high', c.highs?.[s - 1] ?? c.high, { ...at, label: c.labels?.[s - 1] });
-      add('low', c.low, at);
+      if (!c.labels || s < c.sets) add('low', c.low, { ...at, label: c.labels && 'Pause' });
     }
     if (i < cycles - 1) add('rest', timer.rest, { cycle: i + 1 });
   });

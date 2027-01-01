@@ -6,8 +6,9 @@
 //   rounds  sirkel: øvelsene gjøres etter hverandre, runde for runde (alle har like mange sett)
 //   bonus   frivillig del
 //   timerId timeren som går gjennom øvelsene i delen
-//   plan    ukeplanen (INTERVAL_PLAN) bestemmer intervallene
-// Øvelse i økta: { exerciseId, sets, reps?: [fra, til], sec?: [fra, til], detail?, tip?, timerId? }
+//   plan    hun velger blant intervallprogrammene, og ukeplanen (INTERVAL_PLAN) foreslår ett
+// Øvelse i økta: { exerciseId, sets, reps?: [fra, til], sec?: [fra, til], detail?, tip?, timerId?, since? }
+//   since   da reps eller sekunder i planen ble endret: tallene hun hadde før det, fylles ikke ut
 //   detail og tip overstyrer teksten i øvelsesbiblioteket
 
 export const WORKOUTS = [
@@ -44,7 +45,7 @@ export const WORKOUTS = [
           { exerciseId: 'oppvarming', sets: 1, detail: '5 min armsirkler, lett kondisjon', tip: 'Forbered skuldre og overkropp' },
           { exerciseId: 'benkpress', sets: 3, reps: [10, 10] },
           { exerciseId: 'nedtrekk', sets: 3, reps: [10, 10] },
-          { exerciseId: 'tricepspress', sets: 2, reps: [12, 12] },
+          { exerciseId: 'tricepspress', sets: 3, reps: [10, 10], since: '2027-01-02T00:00:00.000Z' },
         ],
       },
       {
@@ -60,7 +61,6 @@ export const WORKOUTS = [
       },
       {
         title: 'Mageøkt',
-        note: '4 min pause mellom rundene',
         rounds: true,
         timerId: 'mage',
         items: [
@@ -80,10 +80,9 @@ export const WORKOUTS = [
     footnote: 'Teknikk går foran vekt, spesielt på knebøy når du er sliten etter intervallene.',
     parts: [
       {
-        title: 'Pyramideintervaller på tredemølle',
+        title: 'Intervaller',
         plan: true,
         items: [
-          { exerciseId: 'oppvarming', sets: 1, detail: '5 min rolig gange', tip: 'Forbered bein og hjerte/kar' },
           { exerciseId: 'intervaller', sets: 1, timerId: 'plan' },
         ],
       },

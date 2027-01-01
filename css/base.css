@@ -239,6 +239,7 @@ dialog.sheet {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+html:has(dialog.sheet[open]), html:has(dialog.sheet[open]) body { overflow: hidden; } /* siden bak står stille */
 dialog.sheet::backdrop { background: rgb(8 16 11 / .5); }
 dialog.sheet::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 16px; border-radius: 3px; background: var(--line); }
 .sheet h2 { font-size: 1.625rem; line-height: 1.2; }

@@ -115,12 +115,34 @@ export function sheet({ title, body, actions = [], onopen }) {
       waiting.push(() => resolve(result));
       settle();
     });
+    holdPage(dlg);
     document.body.append(dlg);
     dlg.showModal();
     sheets.push(dlg);
     settle();
     onopen?.(dlg);
   });
+}
+
+/** iOS ruller siden bak når det under fingeren ikke kan rulle den veien. Da skal ingenting skje. */
+function holdPage(dlg) {
+  let from;
+  const scrolls = (el, dx, dy) => {
+    const { overflowX, overflowY } = getComputedStyle(el);
+    const has = (overflow, size, view, at, d) => /auto|scroll/.test(overflow) && size > view + 1 && (d > 0 ? at > 0 : at + view < size - 1);
+    return Math.abs(dx) > Math.abs(dy)
+      ? has(overflowX, el.scrollWidth, el.clientWidth, el.scrollLeft, dx)
+      : has(overflowY, el.scrollHeight, el.clientHeight, el.scrollTop, dy);
+  };
+  dlg.addEventListener('touchstart', (e) => { from = e.touches[0]; }, { passive: true });
+  dlg.addEventListener('touchmove', (e) => {
+    const [to] = e.touches;
+    if (e.touches.length > 1 || !e.cancelable) return;
+    for (let el = e.target; el && !outside(dlg, from); el = el === dlg ? null : el.parentElement) {
+      if (scrolls(el, to.clientX - from.clientX, to.clientY - from.clientY)) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
 }
 
 function outside(el, e) {

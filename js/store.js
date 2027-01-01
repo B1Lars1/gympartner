@@ -13,9 +13,10 @@ import { LIBRARY } from './data/exercises.js';
 import { PRESETS } from './data/presets.js';
 import { FREE_WORKOUT, PLAN_WEEKS, WORKOUTS } from './data/program.js';
 
-const KEY = 'gympartner.v1'; // nøkkelen er uendret selv om formatet er versjon 2
+const KEY = 'gympartner.v1'; // nøkkelen er uendret selv om formatet er nyere
 const RESCUE_KEY = 'gympartner.berget';
-const VERSION = 2;
+const VERSION = 3;
+const VERSIONS = [1, 2, VERSION]; // dem vi kan lese
 const listeners = new Set();
 const empty = () => ({
   version: VERSION,
@@ -37,7 +38,7 @@ function load() {
     const text = localStorage.getItem(KEY);
     try {
       const raw = JSON.parse(text);
-      if (raw?.version === 1 || raw?.version === VERSION) return normalize(raw);
+      if (VERSIONS.includes(raw?.version)) return normalize(raw);
     } catch { /* ødelagt */ }
     // Første lagring overskriver det vi ikke kunne lese, så ta vare på det først.
     if (text && !localStorage.getItem(RESCUE_KEY)) localStorage.setItem(RESCUE_KEY, text);
@@ -47,7 +48,9 @@ function load() {
 
 function normalize(raw) {
   const base = empty();
-  const data = raw.version === 1 ? fromV1(raw) : raw;
+  let data = raw;
+  if (data.version === 1) data = fromV1(data);
+  if (data.version === 2) data = fromV2(data);
   return { ...base, ...data, settings: { ...base.settings, ...data.settings } };
 }
 
@@ -82,11 +85,32 @@ function fromV1(raw) {
   const unused = JSON.stringify([0, 0, 0, [[5, 60, 60]]]);
   const plan = (t) => JSON.stringify([t.warmup, t.rest, t.cooldown, t.cycles.map((c) => [c.sets, c.high, c.low])]);
   return {
-    ...raw, version: VERSION, sessions, drafts,
+    ...raw, version: 2, sessions, drafts,
     timers: raw.timers?.filter((t) => t.id !== 'mandag' || plan(t) !== unused) ?? null,
     // Lydvalget sto på «Uten musikk» uten at hun hadde valgt det, og ville ha stanset musikken hennes.
     settings: { ...raw.settings, sound: 'mix' },
   };
+}
+
+/** Versjon 2 hadde mageøkta uten pauser, to sett tricepspress og en egen oppvarming før intervallene i økt 3. Det hun har endret selv, beholdes. */
+function fromV2(raw) {
+  const data = clone({ ...raw, version: VERSION });
+  const mage = data.timers?.find((t) => t.id === 'mage');
+  if (mage?.cycles.every((c) => !c.low)) mage.cycles.forEach((c) => { c.low = 20; });
+  // Pausen mellom rundene står i timeren, og der kan hun endre den.
+  const tidyNote = (part) => { if (part.timerId === 'mage' && part.note === '4 min pause mellom rundene') delete part.note; };
+  for (const { parts } of data.workouts ?? []) {
+    for (const part of parts) {
+      tidyNote(part);
+      part.items = part.items.map((x) => (x.exerciseId === 'tricepspress' && x.sets === 2 && String(x.reps) === '12,12'
+        ? { ...WORKOUTS[1].parts[0].items.find((y) => y.exerciseId === x.exerciseId) } : x));
+      if (!part.plan) continue;
+      part.items = part.items.filter((x) => x.detail !== '5 min rolig gange');
+      if (part.title === 'Pyramideintervaller på tredemølle') part.title = 'Intervaller';
+    }
+  }
+  Object.values(data.drafts ?? {}).forEach((d) => d.parts.forEach(tidyNote));
+  return data;
 }
 
 let saved = true;
@@ -153,6 +177,12 @@ export function saveWorkout(workout) {
   const w = { ...clone(workout), id: workout.id ?? uid() };
   const list = getWorkouts();
   const i = list.findIndex((x) => x.id === w.id);
+  // Har hun endret reps eller sekunder, skal det nye målet fylles ut neste gang, ikke det hun gjorde sist.
+  const before = new Map(list[i]?.parts.flatMap((p) => p.items).map((x) => [x.exerciseId, x]));
+  const goal = (x) => String(x.reps ?? x.sec);
+  for (const x of w.parts.flatMap((p) => p.items)) {
+    if (before.has(x.exerciseId) && goal(before.get(x.exerciseId)) !== goal(x)) x.since = new Date().toISOString();
+  }
   if (i >= 0) list[i] = w; else list.push(w);
   state.workouts = list;
   commit();
@@ -169,7 +199,7 @@ export function setWorkouts(list) {
 export function workoutFrom(draft) {
   const { workoutId: id, name, title, day, footnote } = draft;
   const items = (i) => draft.entries.filter((e) => e.part === i)
-    .map(({ exerciseId, sets, reps, sec, detail, tip, timerId }) => ({ exerciseId, sets: sets.length, reps, sec, detail, tip, timerId }));
+    .map(({ exerciseId, sets, reps, sec, detail, tip, timerId, since }) => ({ exerciseId, sets: sets.length, reps, sec, detail, tip, timerId, since }));
   return tidy({ id, name, title, day, footnote, parts: draft.parts.map((p, i) => ({ ...p, items: items(i) })) });
 }
 
@@ -263,13 +293,13 @@ function entryOf(item, part, sessions, workoutId) {
   const empty = { kg: null, reps: null, sec: null, done: false };
   if (!isLogged(ex)) return { ...plan, part, sets: [empty] };
   const last = lastIn(sessions, ex.id, workoutId);
-  const sameWorkout = last?.workoutId === workoutId;
+  const samePlan = last?.workoutId === workoutId && !(item.since > last.startedAt);
   const sets = Array.from({ length: count }, (_, i) => {
     const prev = last?.sets[Math.min(i, last.sets.length - 1)];
     return ex.type === 'time'
-      ? { ...empty, sec: prev?.sec ?? item.sec?.[0] ?? 30 }
-      // Fra en annen økt hentes bare vekten: antall reps følger denne øktas plan.
-      : { ...empty, kg: prev?.kg ?? null, reps: (sameWorkout ? prev.reps : null) ?? item.reps?.[0] ?? 10 };
+      ? { ...empty, sec: (item.since > last?.startedAt ? null : prev?.sec) ?? item.sec?.[0] ?? 30 }
+      // Fra en annen økt, eller før planen ble endret, hentes bare vekten: antall reps følger planen.
+      : { ...empty, kg: prev?.kg ?? null, reps: (samePlan ? prev.reps : null) ?? item.reps?.[0] ?? 10 };
   });
   return { ...plan, part, sets };
 }
@@ -454,7 +484,7 @@ export function checkBackup(text) {
   try { raw = JSON.parse(text); } catch { throw new Error('Filen kunne ikke leses. Velg en sikkerhetskopi fra Gympartner.'); }
   const validSession = (s) => s && typeof s.id === 'string' && typeof s.startedAt === 'string'
     && Array.isArray(s.entries) && s.entries.every((e) => Array.isArray(e?.sets));
-  if (raw?.app !== 'gympartner' || ![1, VERSION].includes(raw.version) || !Array.isArray(raw.sessions) || !raw.sessions.every(validSession)) {
+  if (raw?.app !== 'gympartner' || !VERSIONS.includes(raw.version) || !Array.isArray(raw.sessions) || !raw.sessions.every(validSession)) {
     throw new Error('Dette er ikke en sikkerhetskopi fra Gympartner.');
   }
   return raw;

@@ -73,15 +73,21 @@ export function prevStart(plan, time) {
   return index === 0 || time - phase.start > 3 ? phase.start : plan.phases[index - 1].start;
 }
 
+/** Ringeklokka hører til de lange pausene og nedtrappingen. Den trenger tid til å klinge ut før nedtellingen. */
+function cueFor({ kind, sec }) {
+  if (kind === 'high') return 'go';
+  return (kind === 'rest' || kind === 'cooldown') && sec >= 6 ? 'bell' : 'ease';
+}
+
 /**
- * Alle lydsignalene: [{ at, type: 'start'|'tick'|'go'|'ease'|'switch'|'finish' }], uten overlapp.
+ * Alle lydsignalene: [{ at, type: 'start'|'tick'|'go'|'ease'|'bell'|'switch'|'finish' }], uten overlapp.
  * 'start' kommer idet hun trykker, så hun vet med en gang om lyden virker. Litt luft, så telefonen rekker å åpne den.
  */
 export function cueList(plan) {
   const cues = [{ at: .25, type: 'start' }];
   for (const p of plan.phases) {
     const ready = p.kind === 'ready';
-    if (p.start > 0) cues.push({ at: p.start, type: p.kind === 'high' ? 'go' : 'ease' });
+    if (p.start > 0) cues.push({ at: p.start, type: cueFor(p) });
     if (/bytt (side|bein|arm)/i.test(p.label) && p.sec >= 10) cues.push({ at: p.start + Math.floor(p.sec / 2), type: 'switch' });
     for (const k of [3, 2, 1]) {
       if (p.end - k >= p.start + (ready ? 0 : 1)) cues.push({ at: p.end - k, type: 'tick' });
@@ -116,7 +122,8 @@ export function describe(timer) {
     return high < 60 && low < 60 ? `${high}/${low}` : `${clock(high)}/${clock(low)}`;
   };
   if (cycles.length === 1) return `${cycles[0].sets} ${w.sets} · ${pace(cycles[0])}`;
-  const blocks = cycles.map((c) => (c.low ? `${c.sets} × ${pace(c)}` : `${c.sets} ${w.sets} à ${pace(c)}`));
+  const blocks = cycles.map((c) => (c.labels ? `${c.sets} ${w.sets} à ${secText(c.high)}${c.low ? `, ${secText(c.low)} pause` : ''}`
+    : c.low ? `${c.sets} × ${pace(c)}` : `${c.sets} ${w.sets} à ${pace(c)}`));
   const same = blocks.every((b) => b === blocks[0]);
   return `${cycles.length} ${w.all} · ${same ? blocks[0] : cycles.map(pace).join(', ')}`;
 }

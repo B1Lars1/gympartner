@@ -49,8 +49,8 @@ test('fasene ligger kant i kant, og økter uten oppvarming får tid til å gjør
 
   const mage = buildPlan(preset('mage'));
   assert.equal(mage.phases[0].kind, 'ready');
-  assert.equal(mage.end, 560 + LEAD);
-  assert.equal(positionAt(mage, 0).left, 560);
+  assert.equal(mage.end, 680 + LEAD, '20 sek pause mellom øvelsene, men ikke rett før pausen mellom rundene');
+  assert.equal(positionAt(mage, 0).left, 680);
 });
 
 test('visningen teller ned til 1 og bytter fase nøyaktig på signalet', () => {
@@ -87,6 +87,13 @@ test('signaler: svar med en gang hun trykker start, nedtelling de tre siste seku
   assert.deepEqual(cueList(plan).at(-1), { at: plan.end, type: 'finish' });
 });
 
+test('ringeklokka hører til de lange pausene og nedtrappingen', () => {
+  const plan = buildPlan(make({ rest: 60, cooldown: 300, cycles: [{ sets: 1, high: 20, low: 10 }, { sets: 1, high: 20, low: 10 }] }));
+  const bells = cueList(plan).filter((c) => c.type === 'bell').map((c) => c.at);
+  assert.deepEqual(bells, plan.phases.filter((p) => ['rest', 'cooldown'].includes(p.kind)).map((p) => p.start));
+  assert.equal(bells.length, 2);
+});
+
 test('korte faser får færre tikk, og signalene overlapper aldri', () => {
   const plan = buildPlan(make({ cycles: [{ sets: 2, high: 1, low: 2 }, { sets: 2, high: 3, low: 4 }] }));
   assert.deepEqual(cuesIn(plan, 5, 8), [[0, 'go'], [1, 'ease'], [2, 'tick']]);
@@ -114,7 +121,7 @@ test('beskrivelsene er korte og riktige', () => {
     '2 serier · 10 × 40/20',
     '3 serier · 2:00/1:00, 1:00/0:30, 30/30',
     '4 drag · 4:00/1:00',
-    '2 runder · 4 øvelser à 40 sek',
+    '2 runder · 4 øvelser à 40 sek, 20 sek pause',
   ]);
 });
 
@@ -202,9 +209,11 @@ test('bare øvelser som er gjennomført minst halvveis, regnes som gjort', (t) =
   t.mock.timers.enable(TIMERS);
   const run = new Run();
   run.start(preset('mage'), mix);
-  t.mock.timers.tick((LEAD + 40 + 19) * 1000); // dead bug ferdig, russian twist knapt halvveis
+  t.mock.timers.tick((LEAD + 40 + 20 + 19) * 1000); // dead bug ferdig, russian twist knapt halvveis
+  run.next(); // til pausen
   run.next();
   t.mock.timers.tick(20_000); // halve benhev
+  run.next();
   run.next();
   run.next(); // over sideplanke
   run.next(); // over pausen
@@ -259,10 +268,10 @@ test('timeren følger øvelsene og rundene som er i økta nå', () => {
   };
   const { timer, slots } = timerForDraft(preset('mage'), draft, (id) => names[id]);
   assert.equal(timer.cycles.length, 3);
-  assert.deepEqual(timer.cycles[2], { sets: 3, high: 40, low: 0, highs: [60, 40, 40], labels: ['Dead bug', 'Sideplanke på kne, bytt side halvveis', 'Utfall, bytt bein halvveis'] });
+  assert.deepEqual(timer.cycles[2], { sets: 3, high: 40, low: 20, highs: [60, 40, 40], labels: ['Dead bug', 'Sideplanke på kne, bytt side halvveis', 'Utfall, bytt bein halvveis'] });
   assert.deepEqual(slots[1], [{ exerciseId: 'a', set: 1, sec: 60 }, { exerciseId: 'b', set: 1, sec: 20 }, { exerciseId: 'c', set: 1, sec: null }]);
   const plan = buildPlan(timer);
-  assert.equal(plan.end, LEAD + 3 * (60 + 40 + 40) + 2 * 240, 'sekundene i økta gjelder, per side der det er det');
+  assert.equal(plan.end, LEAD + 3 * (60 + 20 + 40 + 20 + 40) + 2 * 240, 'sekundene i økta gjelder, per side der det er det');
   assert.equal(cueList(plan).filter((c) => c.type === 'switch').length, 6);
 
   // Øvelse a byttes ut med d etter første runde.
