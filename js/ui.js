@@ -106,8 +106,9 @@ export function sheet({ title, body, actions = [], onopen }) {
         },
       }, a.label))),
     );
-    // Det andre trykket i et dobbelttrykk skal ikke lukke arket det første åpnet.
-    dlg.addEventListener('click', (e) => { if (e.target === dlg && outside(dlg, e) && performance.now() - opened > 400) dlg.close(); });
+    // Det andre trykket i et dobbelttrykk skal verken velge noe i arket det første åpnet, eller lukke det.
+    dlg.addEventListener('click', (e) => { if (performance.now() - opened < 350) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    dlg.addEventListener('click', (e) => { if (e.target === dlg && outside(dlg, e)) dlg.close(); });
     dlg.addEventListener('close', () => {
       dlg.remove();
       if (sheets.includes(dlg)) sheets.splice(sheets.indexOf(dlg), 1);

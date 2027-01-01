@@ -1016,7 +1016,7 @@ function updateOffer({ list, apply }) {
   const save = h('button', { type: 'button', class: 'btn btn-block wo-outline', onclick: () => {
     saveWorkout(apply());
     el.replaceChildren(offerDone('Endringene gjelder fra neste gang.'));
-  } }, 'Bruk endringene neste gang også');
+  } }, 'Ja, bruk det neste gang');
   const row = (change) => {
     const button = h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => {
       change.on = !change.on;
@@ -1026,9 +1026,9 @@ function updateOffer({ list, apply }) {
     return h('li', {}, button);
   };
   el.append(
-    h('h3', {}, 'Du endret økta'),
+    h('h3', {}, 'Vil du ha det sånn neste gang også?'),
     list.length > 1 ? h('ul', { class: 'wo-changes' }, list.map(row)) : h('p', {}, `${list[0].text}.`),
-    save);
+    save, h('p', { class: 'wo-offer-else' }, 'Ellers blir økta som før.'));
   return { el };
 }
 
