@@ -30,12 +30,18 @@ export function timerPage(root, param) {
   return readyView(root, timer, startedToday(timer), true);
 }
 
-/** Økta hun holder på med i dag, hvis timeren hører til noe i den hun ikke har gjort. Ellers ville det blitt ført to ganger. */
+/**
+ * Økta hun holder på med i dag, hvis timeren hører til noe i den hun ikke har gjort. Ellers ville det blitt ført to ganger.
+ * Helst økta som har akkurat denne timeren. Ellers teller alle intervaller, også andre enn dem økta foreslår.
+ */
 function startedToday(timer) {
   const tied = (id) => id === timer.id || (id === 'plan' && planTimerId(planWeek()) === timer.id);
   const left = (e) => e.sets.some((s) => !s.done && !s.skip);
-  return getDrafts().find((d) => new Date(d.startedAt).toDateString() === new Date().toDateString()
-    && d.entries.some((e) => left(e) && (tied(e.timerId) || tied(d.parts[e.part].timerId))));
+  const today = getDrafts().filter((d) => new Date(d.startedAt).toDateString() === new Date().toDateString());
+  const having = (fits) => today.find((d) => d.entries.some((e) => left(e) && fits(e, d)));
+  const isExercises = timer.cycles.some((c) => c.labels); // som mageøkta
+  return having((e, d) => tied(e.timerId) || tied(d.parts[e.part].timerId))
+    ?? (isExercises ? undefined : having((e) => getExercise(e.exerciseId).type === 'interval'));
 }
 
 // ---------- Liste ----------
