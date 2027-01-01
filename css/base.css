@@ -1,67 +1,70 @@
 /* Designsystem: farger, typografi, felles komponenter og app-skall. */
 
+@font-face { font-family: "Gilda Display"; font-weight: 400; font-display: block; src: url("../fonts/gilda-display.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 100 900; font-display: block; src: url("../fonts/hanken-grotesk.woff2") format("woff2"); }
+
 :root {
   color-scheme: light dark;
 
   /* Flater og tekst */
-  --bg: #EDF2EA;
+  --bg: #F6F5F2;
   --surface: #FFFFFF;
-  --sunken: #F3F6F1;
-  --ink: #13221A;
-  --ink-2: #4E5F55;
-  --ink-3: #66766C;
-  --line: #D9E2D8;
+  --sunken: #F3F2EE;
+  --ink: #14201A;
+  --ink-2: #525C56;
+  --ink-3: #636C66;
+  --line: #E2E0DA;
 
-  /* Merkevare: skoggrønn, hentet fra treningsplanen */
-  --brand: #1E6B43;
-  --brand-press: #17553A;
+  /* Flaskegrønn bærer handlingene, champagne er krydder og brukes sparsomt */
+  --brand: #173B2C;
+  --brand-press: #0E2A1F;
   --on-brand: #FFFFFF;
-  --brand-soft: #DCEBDD;
-  --on-brand-soft: #17553A;
+  --brand-soft: #E6EBE6;
+  --on-brand-soft: #173B2C;
+  --gold: #86693A;
 
-  /* Datagrafikk (validert mot --surface) */
-  --chart: #2E8B57;
-  --chart-muted: #BFD3C4;
+  /* Datagrafikk */
+  --chart: #1F5540;
+  --chart-muted: #CBD3CC;
 
-  /* Intervallfaser. Samme fargespråk som appen hun er vant til. */
-  --high: #D92F4B;   --on-high: #FFFFFF;
-  --low: #237F38;    --on-low: #FFFFFF;
-  --rest: #F2BC1B;   --on-rest: #241A00;
-  --cool: #2F66DA;   --on-cool: #FFFFFF;
+  /* Intervallfaser: samme fargespråk som appen hun er vant til, i dype juveltoner */
+  --high: #A3203A;   --on-high: #FFFFFF;
+  --low: #1F6147;    --on-low: #FFFFFF;
+  --rest: #D9B660;   --on-rest: #231A06;
+  --cool: #28487A;   --on-cool: #FFFFFF;
 
-  --danger: #B3243C;
+  --danger: #9C2136;
 
-  --shadow: 0 1px 2px rgb(19 34 26 / .05), 0 4px 16px rgb(19 34 26 / .05);
+  --r-s: 3px;
+  --r-m: 5px;
+  --r-l: 8px;
 
-  --r-s: 10px;
-  --r-m: 14px;
-  --r-l: 22px;
-
-  --font: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
-  --tabs-h: 58px;
-  --gutter: 16px;
+  --display: "Gilda Display", "Didot", Georgia, serif;
+  --font: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --tabs-h: 60px;
+  --gutter: 20px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0E1511;
-    --surface: #17211B;
-    --sunken: #1F2B24;
-    --ink: #EDF4EE;
-    --ink-2: #AFBFB4;
-    --ink-3: #8FA196;
-    --line: #2B3930;
-    --brand: #62C48E;
-    --brand-press: #7FD3A4;
-    --on-brand: #07170E;
-    --brand-soft: #1E3A2A;
-    --on-brand-soft: #A6E3C0;
-    --chart: #4FB37C;
-    --chart-muted: #34493C;
-    --danger: #FF8095;
-    --shadow: none;
+    --bg: #0C110E;
+    --surface: #141B17;
+    --sunken: #1C2520;
+    --ink: #F1EFE9;
+    --ink-2: #B3B9B3;
+    --ink-3: #919A93;
+    --line: #29332D;
+    --brand: #D9C59B;
+    --brand-press: #C6B084;
+    --on-brand: #17140B;
+    --brand-soft: #25302A;
+    --on-brand-soft: #E6D9BC;
+    --gold: #C9B182;
+    --chart: #D2BB8A;
+    --chart-muted: #3B463F;
+    --danger: #F08C9B;
   }
 }
 
@@ -74,11 +77,13 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 400 1rem/1.45 var(--font);
+  font: 400 1rem/1.5 var(--font);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
 }
 
+h1, h2, h3 { font-family: var(--display); font-weight: 400; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -124,43 +129,34 @@ svg { display: block; }
   gap: 3px;
   color: var(--ink-3);
   text-decoration: none;
-  font-size: .6875rem;
-  font-weight: 600;
+  font-size: .75rem;
+  font-weight: 500;
 }
 .tabs a:focus-visible { outline-offset: -4px; border-radius: var(--r-m); }
 .tabs svg { width: 25px; height: 25px; }
+.tabs a { position: relative; }
 .tabs a[aria-current="page"] { color: var(--brand); }
-.tabs .tab-n {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  border: 2px solid currentColor;
-  border-radius: 9px;
-  font-size: .875rem;
-  font-weight: 800;
-  line-height: 1;
-}
-.tabs a[aria-current="page"] .tab-n { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.tabs a[aria-current="page"]::before { content: ""; position: absolute; top: -1px; left: 50%; width: 28px; height: 2px; margin-left: -14px; background: var(--gold); }
+.tabs .tab-n { height: 25px; font: 400 1.625rem/25px var(--display); }
 
 /* Økter som kjører i fullskjerm (timeren) skjuler menyen. */
 body.immersive .tabs { display: none; }
 
 /* ---------- Sidehode ---------- */
 
-.page-head { margin-bottom: 20px; }
-.page-head h1 { font-size: 2rem; font-weight: 800; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
-.page-head .kicker { font-weight: 700; color: var(--brand); margin-bottom: 2px; }
-.page-head .sub { color: var(--ink-2); margin-top: 6px; }
+.page-head { margin-bottom: 28px; }
+.page-head h1 { font-size: 2.25rem; line-height: 1.12; text-wrap: balance; }
+.page-head .kicker { font-weight: 500; color: var(--gold); margin-bottom: 4px; }
+.page-head .sub { color: var(--ink-2); margin-top: 8px; }
 
-.section { margin-top: 28px; }
-.section-head { margin: 0 2px 10px; }
-.section-head h2 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; }
+.section { margin-top: 40px; }
+.section-head { margin: 0 0 14px; }
+.section-head h2 { font-size: 1.5rem; line-height: 1.2; }
 .section-head p { color: var(--ink-2); font-size: .9375rem; }
 
 /* ---------- Komponenter ---------- */
 
-.card { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow); padding: 16px; }
+.card { background: var(--surface); border-radius: var(--r-l); border: 1px solid var(--line); padding: 18px; }
 .card + .card { margin-top: 12px; }
 
 .btn {
@@ -174,7 +170,7 @@ body.immersive .tabs { display: none; }
   border-radius: var(--r-m);
   background: var(--brand-soft);
   color: var(--on-brand-soft);
-  font-weight: 700;
+  font-weight: 500;
   text-decoration: none;
 }
 .btn:active { filter: brightness(.94); }
@@ -215,14 +211,13 @@ body.immersive .tabs { display: none; }
 .input:focus { outline: none; border-color: var(--brand); background: var(--surface); }
 .input::placeholder { color: var(--ink-3); opacity: 1; }
 textarea.input { display: block; resize: none; min-height: 84px; }
-.label { display: block; font-weight: 700; font-size: .9375rem; margin-bottom: 6px; }
+.label { display: block; font-weight: 500; font-size: .9375rem; margin-bottom: 6px; }
 
 /* Segmentert valg: <div class="segmented" role="group"><button aria-pressed="true">… */
 .segmented { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-m); background: var(--sunken); }
-.card .segmented, .sheet .segmented { background: var(--sunken); }
-.segmented button { flex: 1; min-height: 44px; padding: 0 10px; border: 0; border-radius: 11px; background: transparent; color: var(--ink-2); font-weight: 700; font-size: .9375rem; }
-.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
-@media (prefers-color-scheme: dark) { .segmented button[aria-pressed="true"] { background: #33443A; } }
+.segmented button { flex: 1; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--ink-2); font-weight: 500; font-size: .9375rem; }
+.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+@media (prefers-color-scheme: dark) { .segmented button[aria-pressed="true"] { background: #2F3B34; } }
 
 /* ---------- Ark nedenfra (ui.js → sheet) ---------- */
 
@@ -233,15 +228,15 @@ dialog.sheet {
   margin: auto auto 0;
   padding: 10px 20px calc(var(--safe-b) + 20px);
   border: 0;
-  border-radius: 26px 26px 0 0;
+  border-radius: 14px 14px 0 0;
   background: var(--surface);
   color: var(--ink);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 dialog.sheet::backdrop { background: rgb(8 16 11 / .5); }
-dialog.sheet::before { content: ""; display: block; width: 38px; height: 5px; margin: 0 auto 16px; border-radius: 3px; background: var(--line); }
-.sheet h2 { font-size: 1.375rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+dialog.sheet::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 16px; border-radius: 3px; background: var(--line); }
+.sheet h2 { font-size: 1.625rem; line-height: 1.2; }
 .sheet .sheet-body { margin-top: 8px; color: var(--ink-2); }
 .sheet .sheet-actions { display: grid; gap: 8px; margin-top: 20px; }
 
@@ -262,9 +257,9 @@ dialog.sheet::before { content: ""; display: block; width: 38px; height: 5px; ma
   border-radius: var(--r-m);
   background: var(--ink);
   color: var(--bg);
-  font-weight: 600;
+  font-weight: 500;
 }
-.toast button { min-height: 44px; margin: -12px -14px -12px 4px; padding: 0 14px; border: 0; background: none; color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.toast button { min-height: 44px; margin: -12px -14px -12px 4px; padding: 0 14px; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
   dialog.sheet[open] { animation: sheet-in .26s cubic-bezier(.2, .8, .2, 1); }

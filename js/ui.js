@@ -23,16 +23,16 @@ const PATHS = {
   next: '<path d="M9 5l7 7-7 7"/>',
   down: '<path d="M5 9l7 7 7-7"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
-  pause: '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3.4"/>',
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="2.6"/>',
   skipNext: '<path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18.5 6v12"/>',
   skipPrev: '<path d="M18 6v12l-9-6z" fill="currentColor"/><path d="M5.5 6v12"/>',
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.8M9.5 2.8h5"/>',
-  chart: '<path d="M5 20v-6M12 20V9M19 20V4" stroke-width="3"/>',
+  chart: '<path d="M5 20v-6M12 20V9M19 20V4" stroke-width="2"/>',
   edit: '<path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 012.6 0l.6.6a1.8 1.8 0 010 2.6L8.7 18.5z"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.3 11v5M13.7 11v5"/>',
   sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11"/>',
   mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.8l4.5 4.5M20.5 9.8L16 14.3"/>',
-  more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.2"/>',
+  more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/>',
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
   save: '<path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4.5 19.5h15"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
@@ -42,7 +42,7 @@ const PATHS = {
 /** Ikon som SVG-element. Alltid dekorativt: gi knappen rundt en aria-label. */
 export function icon(name) {
   const t = document.createElement('template');
-  t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+  t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
   return t.content.firstChild;
 }
 
