@@ -1,15 +1,16 @@
 // Statistikk: antall økter, fremgang per øvelse, historikk og sikkerhetskopi.
 
-import { checkBackup, exportData, getSessions, getSettings, importData, mondayOf, nextWorkoutId, setSettings } from '../store.js';
-import { TRACKED, exercisesOf, getTracked, getWorkout } from '../data/program.js';
+import {
+  checkBackup, exportData, getExercise, getSessions, getSettings, getWorkout, getWorkouts, importData, isLogged, mondayOf, setSettings,
+} from '../store.js';
+import { GROUPS, LIBRARY } from '../data/exercises.js';
 import { h, icon, sheet, toast, num, clock, dateShort, setText } from '../ui.js';
+import { PER_WEEK, addDays, weekNumber, weekView } from '../week.js';
 
-const PER_WEEK = 3;
 const HISTORY_STEP = 10;
 
 // ---------- Beregninger ----------
 
-const addDays = (date, days) => { const d = new Date(date); d.setDate(d.getDate() + days); return d; };
 const weekKey = (date) => mondayOf(date).getTime();
 
 /** [{ start, count }] for de siste n ukene, eldste først. */
@@ -24,13 +25,9 @@ export function weeklyCounts(sessions, now = new Date(), n = 12) {
 
 export function countSummary(sessions, now = new Date()) {
   const weeks = new Set(sessions.map((s) => weekKey(s.startedAt)));
-  const kinds = { okt1: 0, okt2: 0, okt3: 0, interval: 0 };
-  let week = 0;
   let month = 0;
   for (const s of sessions) {
     const d = new Date(s.startedAt);
-    kinds[s.workoutId] += 1;
-    if (weekKey(d) === weekKey(now)) week += 1;
     if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) month += 1;
   }
   // Ei uke uten økt ennå bryter ikke rekka før den er over.
@@ -38,13 +35,36 @@ export function countSummary(sessions, now = new Date()) {
   if (!weeks.has(monday.getTime())) monday = addDays(monday, -7);
   let streak = 0;
   for (; weeks.has(monday.getTime()); monday = addDays(monday, -7)) streak += 1;
-  return { total: sessions.length, week, month, streak, kinds };
+  return { total: sessions.length, month, streak };
 }
 
-const sides = (exerciseId) => (getTracked(exerciseId)?.perSide ? 2 : 1);
-const volume = (exerciseId, sets) => sets.reduce((sum, s) => sum + (s.kg ?? 0) * (s.reps ?? 0), 0) * sides(exerciseId);
+/** Øktmalen heter det den heter nå. Er den slettet, gjelder navnet fra sist hun tok økta. sessions: nyeste først. */
+const workoutName = (id, sessions) => getWorkout(id)?.name ?? sessions.find((s) => s.workoutId === id)?.name ?? 'Økt';
 
-/** Registreringene av en øvelse per økttype, eldste først: { okt1: [{ sessionId, workoutId, startedAt, sets }] } */
+/** I samme rekkefølge som malene, så slettede økter, og intervaller kjørt alene til slutt. */
+function inOrder(ids) {
+  const order = getWorkouts().map((w) => w.id);
+  const place = (id) => { if (id === 'interval') return Infinity; return order.includes(id) ? order.indexOf(id) : order.length; };
+  return [...ids].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
+}
+
+/** Hvor mange hun har tatt av hver økt: [{ id, name, count }] */
+export function countKinds(sessions) {
+  const counts = new Map();
+  for (const s of sessions) counts.set(s.workoutId, (counts.get(s.workoutId) ?? 0) + 1);
+  return inOrder(counts.keys()).map((id) => ({ id, name: workoutName(id, sessions), count: counts.get(id) }));
+}
+
+const volume = (exerciseId, sets) => sets.reduce((sum, s) => sum + (s.kg ?? 0) * (s.reps ?? 0), 0) * (getExercise(exerciseId).each ? 2 : 1);
+
+/** Øvelsene hun har ført tall på, også egne og slettede, etter muskelgruppe. */
+export function loggedExercises(sessions) {
+  const ids = new Set(sessions.flatMap((s) => s.entries.map((e) => e.exerciseId)));
+  const place = (ex) => GROUPS.indexOf(ex.group) * 1000 + (LIBRARY.findIndex((x) => x.id === ex.id) + 1 || 999);
+  return [...ids].map(getExercise).filter(isLogged).sort((a, b) => place(a) - place(b));
+}
+
+/** Registreringene av en øvelse per økt, eldste først: { okt1: [{ sessionId, workoutId, startedAt, sets }] } */
 export function entriesByWorkout(sessions, exerciseId) {
   const out = {};
   for (const s of [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt))) {
@@ -69,15 +89,15 @@ export function pointsFor(exerciseId, entries, measure) {
     .filter((p) => p.value > 0);
 }
 
-/** Økta med mest data først (ved likt: lavest nummer). */
+/** Økta med mest data først, ved likt den hun tok sist. */
 export const workoutsByData = (byWorkout) => Object.keys(byWorkout)
-  .sort((a, b) => byWorkout[b].length - byWorkout[a].length || a.localeCompare(b));
+  .sort((a, b) => byWorkout[b].length - byWorkout[a].length || byWorkout[b].at(-1).startedAt.localeCompare(byWorkout[a].at(-1).startedAt));
 
 export function sessionTotals(session) {
   let sets = 0;
   let kg = 0;
   for (const e of session.entries) {
-    if (!getTracked(e.exerciseId)) continue;
+    if (!isLogged(getExercise(e.exerciseId))) continue;
     sets += e.sets.length;
     kg += volume(e.exerciseId, e.sets);
   }
@@ -86,9 +106,8 @@ export function sessionTotals(session) {
 
 /** Linja under økta i historikken: «Intervaller · 6 sett · 2 153 kg løftet». */
 export function sessionSummary(session) {
-  const exercises = exercisesOf(getWorkout(session.workoutId));
   const done = session.entries.filter((e) => e.sets.some((s) => s.done))
-    .map((e) => ({ ...exercises.find((x) => x.id === e.exerciseId), timerName: e.timerName }));
+    .map((e) => ({ ...getExercise(e.exerciseId), timerName: e.timerName }));
   const { sets, kg } = sessionTotals(session);
   const parts = [
     ...done.filter((x) => x.type === 'interval').map((x) => x.timerName ?? 'Intervaller'),
@@ -96,7 +115,7 @@ export function sessionSummary(session) {
     kg > 0 && `${num(Math.round(kg))} kg løftet`,
   ].filter(Boolean);
   // Bare oppvarming eller tøying: da nevnes det hun faktisk gjorde.
-  return (parts.length ? parts : done.map((x) => x.name).filter(Boolean)).join(' · ') || 'Ingen øvelser ført';
+  return (parts.length ? parts : done.map((x) => x.name)).join(' · ') || 'Ingen øvelser ført';
 }
 
 const difference = (points) => Math.round((points.at(-1).value - points[0].value) * 100) / 100;
@@ -120,6 +139,7 @@ const dayMonth = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'long
 const dayMonthYear = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
 const weekdayLong = new Intl.DateTimeFormat('nb-NO', { weekday: 'long', day: 'numeric', month: 'long' });
 const weekdayShort = new Intl.DateTimeFormat('nb-NO', { weekday: 'short' });
+const monthLong = new Intl.DateTimeFormat('nb-NO', { month: 'long' });
 const monthYear = new Intl.DateTimeFormat('nb-NO', { month: 'long', year: 'numeric' });
 
 const isThisYear = (d) => new Date(d).getFullYear() === new Date().getFullYear();
@@ -134,7 +154,7 @@ const MEASURES = {
   sec: { label: 'Lengste hold', unit: 'sek' },
 };
 const withUnit = (value, measure) => `${num(value)} ${MEASURES[measure].unit}`;
-const perSide = (exercise, measure) => (exercise.perSide && (measure === 'reps' || measure === 'sec') ? ' per side' : '');
+const perEach = (exercise, measure) => (exercise.each && (measure === 'reps' || measure === 'sec') ? ` per ${exercise.each}` : '');
 
 export function changeText(points, measure) {
   const diff = difference(points);
@@ -172,6 +192,8 @@ function chart(observer, { height, count, xOf, draw, summary, onselect }) {
     box.paint();
     onselect(index);
   };
+  /** Flytter markeringen uten å melde fra. -1 er ingen. */
+  box.mark = (i) => { index = i; box.paint(); };
   const pick = (e) => {
     const x = e.clientX - box.getBoundingClientRect().left;
     const dist = (i) => Math.abs(xOf(i, box.clientWidth) - x);
@@ -193,45 +215,45 @@ function chart(observer, { height, count, xOf, draw, summary, onselect }) {
   return box;
 }
 
-function weekChart(observer, sessions) {
+/** Søylene er kalenderuker. onpick(mandag) kalles når hun velger en. */
+function weekChart(observer, sessions, onpick) {
   const weeks = weeklyCounts(sessions);
   const max = Math.max(PER_WEEK, ...weeks.map((w) => w.count));
-  const H = 140, top = 22, base = H - 24, left = 18;
+  const H = 148, top = 22, base = H - 26, left = 28;
   const slot = (width) => (width - left) / weeks.length;
   const xOf = (i, width) => left + slot(width) * (i + 0.5);
   const yOf = (v) => base - (v / max) * (base - top);
-  const readout = h('p', { class: 'week-readout', 'aria-live': 'polite' });
-  const name = (i) => (i === weeks.length - 1 ? 'Denne uka' : `Uka fra ${dayMonth.format(weeks[i].start)}`);
 
   const box = chart(observer, {
     height: H,
     count: weeks.length,
     xOf,
-    summary: `Økter per uke de siste 12 ukene, eldste først: ${weeks.map((w) => w.count).join(', ')}.`,
-    onselect: (i) => readout.replaceChildren(h('span', {}, name(i)), h('span', { class: 'num' }, plural(weeks[i].count, 'økt', 'økter'))),
+    summary: `Økter per uke de siste 12 ukene, mandag til søndag, eldste først: ${weeks.map((w) => w.count).join(', ')}.`,
+    onselect: (i) => onpick(weeks[i].start),
     draw(el, width, index) {
-      const bar = Math.min(10, slot(width) - 6);
+      const bar = Math.min(12, slot(width) - 8);
       el.append(
         svg('line', { x1: left, x2: width, y1: yOf(PER_WEEK), y2: yOf(PER_WEEK), class: 'plan' }),
         label(0, yOf(PER_WEEK) + 4, String(PER_WEEK), 'start'),
-        label(0, base + 4, '0', 'start'),
+        label(0, H - 6, 'Uke', 'start'),
       );
       weeks.forEach((w, i) => {
         const x = xOf(i, width) - bar / 2;
         const y = w.count ? yOf(w.count) : base - 2;
         const r = Math.min(2, base - y);
-        el.append(svg('path', {
-          d: `M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}V${base}z`,
-          class: w.count ? 'bar' : 'bar zero',
-        }));
+        el.append(
+          svg('path', {
+            d: `M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}V${base}z`,
+            class: ['bar', !w.count && 'zero', i === index && 'chosen'].filter(Boolean).join(' '),
+          }),
+          label(xOf(i, width), H - 6, String(weekNumber(w.start)), 'middle', i === index ? 'chosen' : ''));
         if (i === index) el.append(label(xOf(i, width), y - 7, String(w.count), 'middle', 'value'));
       });
       el.append(svg('line', { x1: left, x2: width, y1: base, y2: base, class: 'grid' }));
-      for (const i of [0, 4, 8]) el.append(label(xOf(i, width) - bar / 2, H - 5, dateShort(weeks[i].start), 'start'));
-      el.append(label(width, H - 5, 'nå', 'end'));
     },
   });
-  return [box, readout];
+  box.show = (monday) => box.mark(weeks.findIndex((w) => w.start.getTime() === monday.getTime()));
+  return box;
 }
 
 function lineChart(observer, points, measure, summary) {
@@ -327,20 +349,25 @@ const segmented = (name, options, current, onpick) => h('div', { class: 'segment
 
 function countSection(observer, sessions) {
   const c = countSummary(sessions);
+  const kinds = countKinds(sessions);
   const fact = (value, text) => h('div', {}, h('dt', {}, text), h('dd', { class: 'num' }, num(value)));
-  const kinds = [['Økt 1', c.kinds.okt1], ['Økt 2', c.kinds.okt2], ['Økt 3', c.kinds.okt3], ['Intervaller', c.kinds.interval]];
-  return h('section', { 'aria-label': 'Antall økter' },
-    h('p', { class: 'hero' }, h('strong', { class: 'num' }, num(c.total)), h('span', {}, c.total === 1 ? 'økt fullført' : 'økter fullført')),
-    h('dl', { class: 'facts' },
-      fact(c.week, 'Denne uka'),
-      fact(c.month, 'Denne måneden'),
-      fact(c.streak, c.streak === 1 ? 'Uke på rad' : 'Uker på rad')),
-    h('h2', { class: 'chart-title' }, 'Økter per uke'),
-    weekChart(observer, sessions),
-    h('p', { class: 'plan-key' }, h('span', { 'aria-hidden': 'true' }), `Planen din: ${PER_WEEK} økter i uka`),
-    h('dl', { class: 'kinds' }, kinds.filter(([name, n]) => n || name !== 'Intervaller')
-      .map(([name, n]) => h('div', {}, h('dt', {}, name), h('dd', { class: 'num' }, num(n))))),
-  );
+  // Uka øverst og søylene under følger hverandre.
+  const week = weekView({ navigable: true, onchange: (monday) => bars.show(monday) });
+  const bars = weekChart(observer, sessions, (monday) => week.show(monday));
+  return [
+    week,
+    h('section', { class: 'weeks', 'aria-label': 'Økter per uke' },
+      h('h2', { class: 'chart-title' }, 'Økter per uke'),
+      bars,
+      h('p', { class: 'plan-key' }, h('span', { 'aria-hidden': 'true' }), `Målet: ${PER_WEEK} økter fra mandag til søndag`)),
+    h('section', { class: 'totals', 'aria-label': 'Antall økter' },
+      h('dl', { class: 'facts' },
+        fact(c.total, 'Økter i alt'),
+        fact(c.month, `I ${monthLong.format(new Date())}`),
+        fact(c.streak, c.streak === 1 ? 'Uke på rad' : 'Uker på rad')),
+      kinds.length > 1 && h('dl', { class: 'kinds' },
+        kinds.map(({ name, count }) => h('div', {}, h('dt', {}, name), h('dd', { class: 'num' }, num(count)))))),
+  ];
 }
 
 /** Alt som trengs for å vise én øvelse, med de ønskede valgene der de finnes. */
@@ -354,7 +381,7 @@ function seriesFor(exercise, byWorkout, workout, measure) {
 }
 
 function progressSections(observer, sessions) {
-  const all = TRACKED
+  const all = loggedExercises(sessions)
     .map((exercise) => ({ exercise, byWorkout: entriesByWorkout(sessions, exercise.id) }))
     .filter((x) => workoutsByData(x.byWorkout).length);
   if (!all.length) return null;
@@ -378,20 +405,21 @@ function progressSections(observer, sessions) {
     const select = h('select', {
       id: 'stats-exercise',
       onchange: (e) => { choose(e.target.value); e.target.blur(); },
-    }, all.map((x) => h('option', { value: x.exercise.id }, x.exercise.name)));
+    }, GROUPS.map((group) => [group, all.filter((x) => x.exercise.group === group)]).filter(([, list]) => list.length)
+      .map(([group, list]) => h('optgroup', { label: group }, list.map((x) => h('option', { value: x.exercise.id }, x.exercise.name)))));
     select.value = view.exercise;
 
     // h() dropper valg som ikke skal vises (false), det gjør ikke replaceChildren.
     panel.replaceChildren(h('div', {},
       h('label', { class: 'sr-only', for: 'stats-exercise' }, 'Øvelse'),
       h('div', { class: 'picker' }, select, icon('down')),
-      workouts.length > 1 && segmented('Økt', [...workouts].sort().map((id) => [id, getWorkout(id).name]), workout,
+      workouts.length > 1 && segmented('Økt', inOrder(workouts).map((id) => [id, workoutName(id, sessions)]), workout,
         (id) => { view.workout = id; show(); }),
       measures.length > 1 && segmented('Mål', measures.map((m) => [m, MEASURES[m].label]), measure,
         (m) => { view.measure = m; show(); }),
       h('div', { class: 'headline' },
         h('p', { class: 'now' }, h('strong', { class: 'num' }, num(now.value)),
-          ` ${unit}${perSide(exercise, measure)}`),
+          ` ${unit}${perEach(exercise, measure)}`),
         h('p', { class: 'change' }, points.length > 1 ? changeText(points, measure) : `Første gang, ${longDate(now.startedAt)}`),
         h('p', { class: 'what' }, `${measureName}, sist ${longDate(now.startedAt)}`))));
 
@@ -429,8 +457,8 @@ function progressSections(observer, sessions) {
     },
     h('span', { class: 'row-main' },
       h('span', { class: 'row-title' }, exercise.name),
-      h('span', { class: 'row-sub num' }, `Nå ${withUnit(points.at(-1).value, measure)}${perSide(exercise, measure)}`,
-        workouts.length > 1 && ` i ${getWorkout(workout).name.toLowerCase()}`)),
+      h('span', { class: 'row-sub num' }, `Nå ${withUnit(points.at(-1).value, measure)}${perEach(exercise, measure)}`,
+        workouts.length > 1 && ` · ${workoutName(workout, sessions)}`)),
     sparkline(points),
     h('span', { class: diff ? 'row-delta num' : 'row-delta muted' }, delta)));
   }));
@@ -448,10 +476,8 @@ function historySection(sessions) {
   const row = (s) => {
     const d = new Date(s.startedAt);
     const interval = s.workoutId === 'interval';
-    const name = interval ? s.timer?.name ?? 'Intervaller' : getWorkout(s.workoutId)?.name ?? 'Økt';
-    const meta = interval
-      ? `Intervaller, ${clock(s.timer?.sec ?? 0)}`
-      : sessionSummary(s);
+    const name = interval ? s.title : s.name;
+    const meta = interval ? `Intervaller, ${clock(s.timer?.sec ?? 0)}` : sessionSummary(s);
     return h('li', {}, h('a', { class: 'row', href: `#logg-${s.id}` },
       h('span', { class: 'day' }, h('strong', { class: 'num' }, String(d.getDate())), h('span', {}, weekdayShort.format(d).replace('.', ''))),
       h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, name), h('span', { class: 'row-sub num' }, meta)),
@@ -572,7 +598,6 @@ export function statsPage(root) {
     resize.disconnect();
     boxes.clear();
     const sessions = getSessions();
-    const next = getWorkout(nextWorkoutId());
     root.replaceChildren(h('div', { class: 'stats' },
       h('header', { class: 'page-head' }, h('h1', {}, 'Statistikk')),
       sessions.length
@@ -581,15 +606,24 @@ export function statsPage(root) {
           icon('chart'),
           h('h2', {}, 'Her kommer fremgangen din'),
           h('p', {}, 'Fullfør din første økt, så ser du antall økter, hvor mye du løfter og alt du har gjort.'),
-          h('a', { class: 'btn btn-primary btn-block', href: `#${next.id}` }, `Gå til ${next.name.toLowerCase()}`)),
+          h('a', { class: 'btn btn-primary btn-block', href: '#ny' }, 'Ny økt')),
       backupSection(sessions.length > 0, render),
     ));
   };
   render();
+  // Åpnes appen igjen en annen dag, skal «denne uka» være riktig uke.
+  let day = new Date().toDateString();
+  const wake = () => {
+    if (new Date().toDateString() === day) return;
+    day = new Date().toDateString();
+    render();
+  };
+  document.addEventListener('visibilitychange', wake);
   // app.js ruller til toppen etter at siden er tegnet, så plassen hentes tilbake like før neste bilde.
   if (from.includes('#logg-')) requestAnimationFrame(() => window.scrollTo(0, view.scroll));
   return () => {
     view.scroll = window.scrollY;
+    document.removeEventListener('visibilitychange', wake);
     resize.disconnect();
   };
 }

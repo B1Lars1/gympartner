@@ -1,7 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { Run, buildPlan, positionAt, nextStart, prevStart, cueList, describe, phaseName, LEAD } = await import('../js/timer/engine.js');
+// Lyden i telefonen. Lydklokka står når lyden er avbrutt, som på iOS.
+let audio; // den siste som ble laget
+class FakeContext extends EventTarget {
+  state = 'suspended';
+  sources = new Set();
+  #base = 0;
+  #since = 0;
+  constructor() { super(); audio = this; }
+  get currentTime() { return this.#base + (this.state === 'running' ? (Date.now() - this.#since) / 1000 : 0); }
+  set(state) {
+    this.#base = this.currentTime;
+    this.#since = Date.now();
+    this.state = state;
+    this.dispatchEvent(new Event('statechange'));
+  }
+  resume() { if (this.state === 'suspended') this.set('running'); return Promise.resolve(); }
+  close() { this.state = 'closed'; return Promise.resolve(); }
+}
+class FakeNode {
+  constructor(ctx, options) { Object.assign(this, { ctx }, options); }
+  connect(to) { return to; }
+  start(at) { this.at = at; if (this.buffer) this.ctx.sources.add(this); }
+  stop() { this.ctx.sources.delete(this); }
+}
+Object.assign(globalThis, {
+  document: Object.assign(new EventTarget(), { hidden: false }),
+  AudioContext: FakeContext, OscillatorNode: FakeNode, GainNode: FakeNode, AudioBufferSourceNode: FakeNode,
+  AudioBuffer: class { copyToChannel() {} },
+});
+const TIMERS = { apis: ['Date', 'setInterval', 'setTimeout'], now: 1e12 };
+const mix = { sound: 'mix' };
+
+const { Run, buildPlan, positionAt, nextStart, prevStart, cueList, describe, phaseName, timerForDraft, LEAD } = await import('../js/timer/engine.js');
 const { RATE, synth, wavParts } = await import('../js/timer/audio.js');
 const { PRESETS } = await import('../js/data/presets.js');
 
@@ -47,9 +79,9 @@ test('neste og forrige', () => {
   assert.equal(prevStart(plan, 400), 0);
 });
 
-test('signaler: nedtelling de tre siste sekundene, og ulik lyd for hardt og rolig', () => {
+test('signaler: svar med en gang hun trykker start, nedtelling de tre siste sekundene, og ulik lyd for hardt og rolig', () => {
   const plan = buildPlan(make({ warmup: 20, cooldown: 10, cycles: [{ sets: 2, high: 10, low: 5 }] }));
-  assert.deepEqual(cuesIn(plan, 0, 20), [[0, 'ease'], [17, 'tick'], [18, 'tick'], [19, 'tick']]);
+  assert.deepEqual(cuesIn(plan, 0, 20), [[.25, 'start'], [17, 'tick'], [18, 'tick'], [19, 'tick']]);
   assert.deepEqual(cuesIn(plan, 20, 30), [[0, 'go'], [7, 'tick'], [8, 'tick'], [9, 'tick']]);
   assert.deepEqual(cuesIn(plan, 30, 35), [[0, 'ease'], [2, 'tick'], [3, 'tick'], [4, 'tick']]);
   assert.deepEqual(cueList(plan).at(-1), { at: plan.end, type: 'finish' });
@@ -82,12 +114,11 @@ test('beskrivelsene er korte og riktige', () => {
     '2 serier · 10 × 40/20',
     '3 serier · 2:00/1:00, 1:00/0:30, 30/30',
     '4 drag · 4:00/1:00',
-    '5 drag · 1:00/1:00',
     '2 runder · 4 øvelser à 40 sek',
   ]);
 });
 
-test('lydsporet er gyldig WAV med signalene på riktig sted og stillhet ellers', async () => {
+test('lydsporet er gyldig WAV med signalene på riktig sted og uhørlig dyp tone ellers', async () => {
   const plan = buildPlan(make({ warmup: 12, cycles: [{ sets: 3, high: 10, low: 5 }] }));
   const cues = cueList(plan);
   const bytes = new Uint8Array(await new Blob(wavParts(cues, plan.end + 4)).arrayBuffer());
@@ -96,13 +127,17 @@ test('lydsporet er gyldig WAV med signalene på riktig sted og stillhet ellers',
   assert.deepEqual([text(0), text(8), text(12), text(36)], ['RIFF', 'WAVE', 'fmt ', 'data']);
   assert.equal(v.getUint32(4, true), bytes.length - 8);
   assert.equal(v.getUint32(24, true), RATE);
-  assert.equal(v.getUint16(34, true), 8);
-  assert.equal(v.getUint32(40, true), (plan.end + 4) * RATE);
-  assert.equal(bytes.length, 44 + (plan.end + 4) * RATE);
+  assert.equal(v.getUint16(34, true), 16);
+  assert.equal(v.getUint32(40, true), (plan.end + 4) * RATE * 2);
+  assert.equal(bytes.length, 44 + (plan.end + 4) * RATE * 2);
 
-  const pcm = bytes.subarray(44);
-  const loud = (from, to) => pcm.subarray(from * RATE, to * RATE).some((x) => Math.abs(x - 128) > 90);
-  const silent = (from, to) => pcm.subarray(from * RATE, to * RATE).every((x) => x === 128);
+  const pcm = new Int16Array(bytes.buffer, 44);
+  const loud = (from, to) => pcm.subarray(from * RATE, to * RATE).some((x) => Math.abs(x) > 23000);
+  // Uhørlig, men aldri helt stille lenge nok til at hodetelefonene sovner.
+  const silent = (from, to) => {
+    const part = pcm.subarray(from * RATE, to * RATE);
+    return part.every((x) => Math.abs(x) < 110) && (part.length < RATE / 20 || part.some((x) => Math.abs(x) > 80));
+  };
   cues.forEach((c, i) => {
     const end = c.at + synth(c.type, RATE).length / RATE;
     assert.ok(loud(c.at, c.at + .1), `${c.type} på ${c.at}`);
@@ -112,7 +147,7 @@ test('lydsporet er gyldig WAV med signalene på riktig sted og stillhet ellers',
 });
 
 test('signalene har myke kanter, så det ikke klikker', () => {
-  for (const type of ['tick', 'go', 'ease', 'switch', 'finish']) {
+  for (const type of ['start', 'tick', 'go', 'ease', 'switch', 'finish']) {
     const s = synth(type, RATE);
     assert.ok(Math.abs(s[0]) < .01 && Math.abs(s.at(-1)) < .05, type);
     assert.ok(Math.max(...s.map(Math.abs)) > .95, type);
@@ -120,13 +155,13 @@ test('signalene har myke kanter, så det ikke klikker', () => {
 });
 
 test('økta følger klokka over faseskifter og i bakgrunnen, og teller bare det som er gjort', (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1e12 });
+  t.mock.timers.enable(TIMERS);
   const run = new Run();
   let finished = 0;
   run.onfinish = () => { finished++; };
   const kinds = [];
   run.subscribe((r) => { if (r.active) kinds.push(`${r.status} ${r.position().phase.kind}`); });
-  run.start(make({ warmup: 60, cooldown: 30, cycles: [{ sets: 2, high: 20, low: 10 }] }), { sound: 'off' });
+  run.start(make({ warmup: 60, cooldown: 30, cycles: [{ sets: 2, high: 20, low: 10 }] }), mix);
 
   t.mock.timers.tick(10_000);
   run.next();
@@ -141,7 +176,7 @@ test('økta følger klokka over faseskifter og i bakgrunnen, og teller bare det 
   t.mock.timers.setTime(Date.now() + 30_000); // låst skjerm: ingen timere, bare klokka
   run.tick();
   assert.equal(run.position().phase.kind, 'low');
-  run.start(preset('ida'), { sound: 'off' });
+  run.start(preset('ida'), mix);
   assert.equal(run.plan.timer.name, 'Test', 'kan ikke starte to');
 
   for (let i = 0; i < 40; i++) t.mock.timers.tick(1000);
@@ -152,10 +187,10 @@ test('økta følger klokka over faseskifter og i bakgrunnen, og teller bare det 
 });
 
 test('å avslutte før tida gir ingen fullføring', (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1e12 });
+  t.mock.timers.enable(TIMERS);
   const run = new Run();
   run.onfinish = () => assert.fail('skal ikke kalles');
-  run.start(preset('mandag'), { sound: 'off' });
+  run.start(make({ warmup: 0, cycles: [{ sets: 5, high: 50, low: 60 }] }), mix);
   t.mock.timers.tick((LEAD + 50) * 1000);
   run.stop();
   assert.deepEqual(run.summary(), { sec: 50, hard: 50, sets: 1, setsTotal: 5, mostlyDone: false });
@@ -164,9 +199,9 @@ test('å avslutte før tida gir ingen fullføring', (t) => {
 });
 
 test('bare øvelser som er gjennomført minst halvveis, regnes som gjort', (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1e12 });
+  t.mock.timers.enable(TIMERS);
   const run = new Run();
-  run.start(preset('mage'), { sound: 'off' });
+  run.start(preset('mage'), mix);
   t.mock.timers.tick((LEAD + 40 + 19) * 1000); // dead bug ferdig, russian twist knapt halvveis
   run.next();
   t.mock.timers.tick(20_000); // halve benhev
@@ -177,4 +212,69 @@ test('bare øvelser som er gjennomført minst halvveis, regnes som gjort', (t) =
   run.stop();
   assert.deepEqual(run.doneSets(), [{ cycle: 1, set: 1 }, { cycle: 1, set: 3 }, { cycle: 2, set: 1 }]);
   assert.equal(run.summary().sets, 3);
+});
+
+test('med musikk: signalene ligger på lydklokka, og rettes inn igjen etter pause, hopp og avbrudd', (t) => {
+  t.mock.timers.enable(TIMERS);
+  const run = new Run();
+  run.start(make({ warmup: 20, cycles: [{ sets: 2, high: 10, low: 5 }] }), mix);
+  // Signalene som gjenstår, i sekunder fra nå på lydklokka og på øktklokka. De skal være like.
+  const ahead = () => [...audio.sources].map((x) => x.at - audio.currentTime).filter((x) => x > 0).map((x) => Math.round(x * 100) / 100);
+  const due = () => cueList(run.plan).map((c) => c.at - run.time()).filter((x) => x > 0).map((x) => Math.round(x * 100) / 100);
+  assert.equal(audio.state, 'running', 'vekkes i selve trykket');
+  assert.ok(ahead().length > 10);
+  assert.deepEqual(ahead(), due());
+
+  t.mock.timers.tick(5000);
+  run.next();
+  assert.deepEqual(ahead(), due());
+  run.pause();
+  assert.equal(audio.sources.size, 0);
+  t.mock.timers.tick(60_000);
+  run.resume();
+  assert.deepEqual(ahead(), due());
+
+  audio.set('interrupted'); // låst skjerm eller samtale: lydklokka står, økta går videre
+  t.mock.timers.tick(7000);
+  assert.equal(audio.sources.size, 0);
+  audio.set('suspended');
+  t.mock.timers.tick(1200); // appen vekker lyden selv
+  assert.equal(audio.state, 'running');
+  assert.deepEqual(ahead(), due());
+
+  run.stop();
+  assert.equal(audio.state, 'closed');
+  assert.equal(audio.sources.size, 0);
+});
+
+test('timeren følger øvelsene og rundene som er i økta nå', () => {
+  const names = { a: { name: 'Dead bug' }, b: { name: 'Sideplanke på kne', each: 'side' }, c: { name: 'Utfall', each: 'bein' } };
+  const sets = (n, sec) => Array.from({ length: n }, () => ({ kg: null, reps: null, sec, done: false }));
+  const draft = {
+    parts: [{ title: 'Styrke' }, { title: 'Mageøkt', rounds: true, timerId: 'mage' }],
+    entries: [
+      { exerciseId: 'x', part: 0, sets: sets(3, null) },
+      { exerciseId: 'a', part: 1, sets: sets(3, 40) }, { exerciseId: 'b', part: 1, sets: sets(3, 20) }, { exerciseId: 'c', part: 1, sets: sets(3, null) },
+    ],
+  };
+  const { timer, slots } = timerForDraft(preset('mage'), draft, (id) => names[id]);
+  assert.equal(timer.cycles.length, 3);
+  assert.deepEqual(timer.cycles[2], { sets: 3, high: 40, low: 0, labels: ['Dead bug', 'Sideplanke på kne, bytt side halvveis', 'Utfall, bytt bein halvveis'] });
+  assert.deepEqual(slots[1], [{ exerciseId: 'a', set: 1, sec: 40 }, { exerciseId: 'b', set: 1, sec: 20 }, { exerciseId: 'c', set: 1, sec: null }]);
+  const plan = buildPlan(timer);
+  assert.equal(plan.end, LEAD + 9 * 40 + 2 * 240);
+  assert.equal(cueList(plan).filter((c) => c.type === 'switch').length, 6);
+
+  // Øvelse a byttes ut med d etter første runde.
+  const swapped = structuredClone(draft);
+  swapped.entries[1].sets.forEach((x, i) => { if (i > 0) x.skip = true; });
+  swapped.entries.splice(2, 0, { exerciseId: 'd', part: 1, sets: sets(3, 30) });
+  swapped.entries[2].sets[0].skip = true;
+  const after = timerForDraft(preset('mage'), swapped, (id) => names[id] ?? { name: 'Planke' });
+  assert.deepEqual(after.slots.map((round) => round.map((x) => `${x.exerciseId}${x.set}`).join(' ')), ['a0 b0 c0', 'd1 b1 c1', 'd2 b2 c2']);
+  assert.deepEqual(after.timer.cycles.map((c) => c.labels[0]), ['Dead bug', 'Planke', 'Planke']);
+
+  assert.equal(timerForDraft(preset('ida'), draft, (id) => names[id]), null, 'hører ikke til en del');
+  const emptied = { ...draft, entries: draft.entries.filter((e) => e.part === 0) };
+  assert.equal(timerForDraft(preset('mage'), emptied, (id) => names[id]), null);
 });

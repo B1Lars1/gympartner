@@ -1,14 +1,21 @@
-// Øktsidene (#okt1–3) og redigering av en lagret økt (#logg-<id>).
+// Økta hun holder på med (#okt-<id>) og redigering av en lagret økt (#logg-<id>).
+//
+// Utkastet eier innholdet: her legger hun til, bytter, flytter og fjerner øvelser uten at øktmalen endres.
+// Byttes en øvelse midtveis, blir den gamle stående med settene som er gjort (out). Den nye får resten, og
+// extra husker hvor mange sett den gamle tok. I en sirkel må alle ha like mange runder, så der merkes
+// rundene den ene ikke skal ha, med skip i stedet.
 
-import { clock, dateLong, dateRelative, h, icon, num, parseNum, sheet, toast } from '../ui.js';
-import { INTERVAL_PLAN, PLAN_WEEKS, exercisesOf, getWorkout, planTimerId } from '../data/program.js';
+import { clock, dateLong, dateRelative, dateShort, h, icon, num, parseNum, sheet, toast } from '../ui.js';
+import { FREE_WORKOUT, INTERVAL_PLAN, PLAN_WEEKS, planTimerId } from '../data/program.js';
 import { totalSec } from '../data/presets.js';
+import { pickAlternative, pickExercise, showHowTo } from '../exercise-sheets.js';
+import { timerForDraft } from '../timer/engine.js';
 import {
-  buildDraft, deleteSession, discardDraft, evenRounds, finishDraft, getDraft, getSession, getSessions, getTimer,
-  lastEntry, lastSaveOk, planWeek, restoreSession, saveDraft, setPlanWeek, subscribe, updateSession,
+  buildDraft, buildEntry, defaultItem, deleteSession, differsFromWorkout, discardDraft, evenRounds, finishDraft, getDraft,
+  getExercise, getExercises, getSession, getSessions, getTimer, getTimers, getWorkout, isLogged, lastEntry, lastSaveOk,
+  planWeek, restoreSession, saveDraft, saveWorkout, setPlanWeek, subscribe, targetText, updateSession, workoutFrom,
 } from '../store.js';
 
-const isValued = (ex) => ['weight', 'optional', 'time'].includes(ex.type);
 const isToday = (date) => new Date(date).toDateString() === new Date().toDateString();
 const allDone = (sets) => sets.length > 0 && sets.every((s) => s.done);
 const sum = (list, fn) => list.reduce((total, x) => total + fn(x), 0);
@@ -17,28 +24,35 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const listFormat = new Intl.ListFormat('nb-NO');
 /** «Planke, utfall og hip thrust» */
-const listNames = (names) => listFormat.format(names.map((n, i) => (i ? n[0].toLowerCase() + n.slice(1) : n)));
+const listNames = (names) => listFormat.format(names.map((n, i) => (i && /^\p{Lu}\p{Ll}/u.test(n) ? n[0].toLowerCase() + n.slice(1) : n)));
+
+/** Øvelsen slik den er i økta: teksten der går foran den i biblioteket. */
+const exerciseOf = ({ exerciseId, detail, tip }) => {
+  const ex = getExercise(exerciseId);
+  return { ...ex, detail: detail ?? ex.detail, tip: tip ?? ex.tip };
+};
+/** Settet er med i planen eller gjort, og ikke overlatt til øvelsen den ble byttet med. */
+const inPlan = (set) => set.done || !set.skip;
+const target = (entry) => targetText({ ...entry, sets: entry.sets.filter(inPlan) });
 
 // ---------- Tekst om sett ----------
 
 /** «40 kg × 12, 10 · 42,5 kg × 8», «10, 10, 9 reps», «45, 40, 30 sek» */
 function setsText(ex, sets) {
-  const side = ex.perSide ? ' per side' : '';
-  if (ex.type === 'time') return `${sets.map((s) => num(s.sec ?? 0)).join(', ')} sek${side}`;
+  const each = ex.each ? ` per ${ex.each}` : '';
+  if (ex.type === 'time') return `${sets.map((s) => num(s.sec ?? 0)).join(', ')} sek${each}`;
   const runs = [];
   for (const s of sets) {
     const kg = s.kg || null;
     if (runs.at(-1)?.kg !== kg) runs.push({ kg, reps: [] });
     runs.at(-1).reps.push(s.reps ?? 0);
   }
-  if (runs.length === 1 && !runs[0].kg) return `${runs[0].reps.join(', ')} reps${side}`;
-  return facts(...runs.map((r) => `${r.kg ? `${num(r.kg)} kg` : 'uten vekt'} × ${r.reps.join(', ')}`.replaceAll(' ', '\u00a0'))) + side;
+  if (runs.length === 1 && !runs[0].kg) return `${runs[0].reps.join(', ')} reps${each}`;
+  return facts(...runs.map((r) => `${r.kg ? `${num(r.kg)} kg` : 'uten vekt'} × ${r.reps.join(', ')}`.replaceAll(' ', '\u00a0'))) + each;
 }
 
-const lastText = (ex, last, sets, workoutId) => {
-  const where = last.workoutId === workoutId ? 'Sist' : `Sist i ${getWorkout(last.workoutId).name.toLowerCase()}`;
-  return `${where}: ${setsText(ex, sets)}`;
-};
+const lastText = (ex, last, workoutId) =>
+  `${last.workoutId === workoutId ? 'Sist' : `Sist ${dateShort(last.startedAt)}`}: ${setsText(ex, last.sets)}`;
 
 /**
  * Hva som er bedre enn forrige gang, eller null. Bare høyere toppvekt, flere reps med samme toppvekt
@@ -108,7 +122,7 @@ function numberField({ set, key, label, unit, placeholder, optional, onfocus, on
   });
   const sync = () => { if (document.activeElement !== input) input.value = set[key] == null ? '' : num(set[key]); };
   return {
-    el: h('label', { class: `wo-field ${optional ? 'is-optional' : ''} ${unit === 'per side' ? 'is-wide' : ''}` }, input, h('span', { 'aria-hidden': 'true' }, unit)),
+    el: h('label', { class: `wo-field ${optional ? 'is-optional' : ''} ${unit.includes('per ') ? 'is-wide' : ''}` }, input, h('span', { 'aria-hidden': 'true' }, unit)),
     input,
     isMissing: () => !optional && set[key] == null,
     sync,
@@ -116,10 +130,11 @@ function numberField({ set, key, label, unit, placeholder, optional, onfocus, on
 }
 
 /** Feltene for ett sett. Ny vekt følger med til settene etter som hadde samme vekt og ikke er huket av. */
-function setFields(ex, sets, set, label, onchange) {
-  const side = ex.perSide ? ' per side' : '';
+function setFields(ex, sets, set, label, onchange, timeUnit) {
+  if (!isLogged(ex)) return [];
+  const each = ex.each ? ` per ${ex.each}` : '';
   if (ex.type === 'time') {
-    return [numberField({ set, key: 'sec', label: `${label}, sekunder${side}`, unit: `sek${side}`, placeholder: '–', oninput: onchange })];
+    return [numberField({ set, key: 'sec', label: `${label}, sekunder${each}`, unit: timeUnit ?? `sek${each}`, placeholder: '–', oninput: onchange })];
   }
   const optional = ex.type === 'optional';
   let followers = [];
@@ -132,7 +147,7 @@ function setFields(ex, sets, set, label, onchange) {
         onchange();
       },
     }),
-    numberField({ set, key: 'reps', label: `${label}, repetisjoner${side}`, unit: ex.perSide ? 'per side' : 'reps', placeholder: '–', oninput: onchange }),
+    numberField({ set, key: 'reps', label: `${label}, repetisjoner${each}`, unit: each.trim() || 'reps', placeholder: '–', oninput: onchange }),
   ];
 }
 
@@ -145,10 +160,7 @@ function logRow({ ex, sets, set, label, lead, onchange, oncheck }) {
     document.activeElement?.blur();
     set.done = !set.done;
     onchange();
-    if (!set.done) return;
-    const missing = fields.find((f) => f.isMissing());
-    if (missing) missing.input.focus();
-    else oncheck(el);
+    if (set.done && !focusMissing(fields)) oncheck(el);
   });
   const el = h('div', { class: 'wo-set' }, lead, fields.map((f) => f.el), check.el);
   return {
@@ -160,14 +172,21 @@ function logRow({ ex, sets, set, label, lead, onchange, oncheck }) {
   };
 }
 
-/** Rad som foldes ut: én øvelse, eller én runde i en sirkel. meta(open) gir linja under navnet. */
-function fold({ name, meta, done, body, syncBody }) {
+/** Mangler det et tall i det hun har huket av, får hun skrive det med en gang. */
+function focusMissing(fields) {
+  const missing = fields.find((f) => f.isMissing());
+  missing?.input.focus();
+  return Boolean(missing);
+}
+
+/** Øvelse som foldes ut. meta(open) gir linja under navnet, pinned er synlig hele tiden, og opened er id-ene som er åpne. */
+function fold({ id, name, meta, done, pinned, body, syncBody, opened }) {
   const metaEl = h('span', { class: 'wo-meta' });
   const mark = h('span', { class: 'wo-mark' });
   const button = h('button', { type: 'button', class: 'wo-head', onclick: () => setOpen(body.hidden) },
     h('span', { class: 'wo-head-text' }, h('span', { class: 'wo-name' }, name), metaEl), mark);
-  const el = h('li', { class: 'wo-item' }, h('h3', {}, button), body);
-  body.hidden = true;
+  const el = h('li', { class: 'wo-item', 'data-id': id }, h('h3', {}, button), pinned, body);
+  body.hidden = !opened.has(id);
   const sync = () => {
     const isDone = done();
     button.setAttribute('aria-expanded', !body.hidden);
@@ -176,18 +195,19 @@ function fold({ name, meta, done, body, syncBody }) {
     mark.replaceChildren(icon(isDone ? 'check' : 'down'), isDone ? h('span', { class: 'sr-only' }, 'Ferdig') : '');
     syncBody();
   };
-  const setOpen = (open) => { body.hidden = !open; sync(); };
+  const setOpen = (open) => {
+    body.hidden = !open;
+    if (open) opened.add(id); else opened.delete(id);
+    sync();
+  };
   return { el, done, sync, setOpen };
 }
-
-/** Navnet på intervallprogrammet øvelsen viser til den dagen. */
-const programName = (ex, date) => getTimer(ex.timerId === 'plan' ? planTimerId(planWeek(date)) : ex.timerId).name;
 
 /** Rad som bare hukes av: oppvarming, tøying og intervaller. meta() gir linja under navnet. */
 function checkItem({ ex, meta, isDone, toggle, extra }) {
   const check = checkButton(`${ex.name}, ferdig`, isDone, toggle);
   const metaEl = h('p', { class: 'wo-meta' });
-  const el = h('li', { class: 'wo-item' },
+  const el = h('li', { class: 'wo-item', 'data-id': ex.id },
     h('div', { class: 'wo-single' },
       h('div', { class: 'wo-head-text' },
         h('h3', { class: 'wo-name' }, ex.name),
@@ -198,6 +218,7 @@ function checkItem({ ex, meta, isDone, toggle, extra }) {
   const sync = () => {
     el.classList.toggle('is-done', isDone());
     metaEl.textContent = meta();
+    metaEl.hidden = !metaEl.textContent;
     check.sync();
   };
   return { el, done: isDone, sync };
@@ -223,12 +244,13 @@ const noteField = (owner, onchange) => h('section', { class: 'section' },
 // ---------- Økt ----------
 
 export function workoutPage(root, workoutId) {
+  if (!getWorkout(workoutId) && !getDraft(workoutId)) { location.replace('#ny'); return undefined; }
   let day;
   let page;
   const mount = () => {
     day = new Date().toDateString();
     clearUndo();
-    page = renderWorkout(root, getWorkout(workoutId), mount);
+    page = renderWorkout(root, workoutId, mount);
   };
   // Appen kan ligge åpen i dagevis. Da må «sist» og varselet om påbegynt økt regnes ut på nytt.
   const onVisible = () => { if (!document.hidden && day !== new Date().toDateString()) mount(); };
@@ -243,22 +265,28 @@ export function workoutPage(root, workoutId) {
   };
 }
 
-function renderWorkout(root, workout, mount) {
-  const fresh = buildDraft(workout.id);
-  const stored = getDraft(workout.id);
+function renderWorkout(root, workoutId, mount) {
+  const template = getWorkout(workoutId); // mangler hvis malen er slettet mens hun har et utkast
+  const fresh = template && buildDraft(workoutId);
+  const stored = getDraft(workoutId);
   const draft = stored ?? structuredClone(fresh);
-  // Innholdet følger programmet, også hvis appen er oppdatert siden utkastet ble laget.
-  draft.entries = fresh.entries.map((e) => draft.entries.find((d) => d.exerciseId === e.exerciseId) ?? structuredClone(e));
-  evenRounds(draft);
+  const isFree = workoutId === FREE_WORKOUT.id;
+  const previous = !isFree && getSessions().find((s) => s.workoutId === workoutId);
 
   let started = Boolean(stored);
-  const entryOf = ({ entries }, ex) => entries.find((e) => e.exerciseId === ex.id);
-  const items = workout.parts.flatMap((part) => part.exercises.map((ex) => ({ part, ex, sets: entryOf(draft, ex).sets })));
+  let editing = false;
+  let groups = [];
+  const opened = new Set();
 
+  const entriesIn = (index) => draft.entries.filter((e) => e.part === index);
+  const ids = () => draft.entries.map((e) => e.exerciseId);
+  const items = () => draft.entries.map((entry) => ({
+    entry, part: draft.parts[entry.part], ex: exerciseOf(entry), sets: entry.sets.filter(inPlan),
+  }));
   /** Frivillige øvelser teller først når hun har gjort noe med dem. */
-  const numbers = (sets) => JSON.stringify(sets.map((s) => [s.kg, s.reps, s.sec]));
-  const counts = ({ part, ex, sets }) => !part.bonus || sets.some((s) => s.done)
-    || numbers(sets) !== numbers(entryOf(fresh, ex).sets);
+  const numbers = (entry) => JSON.stringify(entry?.sets.map((s) => [s.kg, s.reps, s.sec]));
+  const counts = ({ part, entry }) => !part.bonus || entry.sets.some((s) => s.done)
+    || numbers(entry) !== numbers(fresh?.entries.find((e) => e.exerciseId === entry.exerciseId));
 
   const warning = saveWarning();
   const save = () => {
@@ -267,32 +295,63 @@ function renderWorkout(root, workout, mount) {
   };
   const changed = () => { save(); sync(); };
 
-  const ctx = { workout, changed, oncheck, remount, entryFor: (ex) => entryOf(draft, ex) };
-  const groups = workout.parts.map((part) => renderPart({ ...ctx, part }));
+  // ---------- Det som står på siden ----------
 
+  const sub = h('p', { class: 'sub' });
   const count = h('span', { class: 'num' });
   const fill = h('i');
+  const editButton = h('button', { type: 'button', class: 'wo-quiet', onclick: () => { clearUndo(); editing = !editing; build(); } });
+  const progress = h('div', { class: 'wo-progress' },
+    h('div', { class: 'wo-progress-row' }, count, editButton), warning.el, h('span', { class: 'wo-bar', 'aria-hidden': 'true' }, fill));
+  const box = h('div', { class: 'wo-parts' });
+  const note = noteField(draft, changed);
+  const finishButton = h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: finish }, 'Fullfør økta');
   const discardButton = h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: discard }, 'Forkast økta');
+  const end = h('footer', { class: 'wo-end' }, draft.footnote && h('p', { class: 'muted' }, draft.footnote), finishButton, discardButton);
 
   function sync() {
-    const sets = items.filter(counts).flatMap((it) => it.sets);
+    const sets = items().filter(counts).flatMap((it) => it.sets);
     const done = sets.filter((s) => s.done).length;
+    const empty = !draft.entries.length;
     count.textContent = `${done} av ${sets.length} gjort`;
-    fill.style.inlineSize = `${(done / sets.length) * 100}%`;
+    fill.style.inlineSize = `${(done / (sets.length || 1)) * 100}%`;
+    sub.textContent = empty ? 'Legg til øvelsene etter hvert som du gjør dem.'
+      : previous ? `Sist gjort ${dateRelative(previous.startedAt)}`
+        : isFree ? '' : 'Skriv inn tallene dine og huk av hvert sett. Neste gang er de fylt ut på forhånd.';
+    sub.hidden = !sub.textContent;
+    editButton.textContent = editing ? 'Ferdig' : 'Endre økta';
+    progress.hidden = empty && !started;
+    editButton.hidden = empty && !editing;
+    note.hidden = editing || (empty && !started);
+    end.hidden = editing || (empty && !started);
+    finishButton.hidden = empty;
     discardButton.hidden = !started;
     groups.forEach((g) => g.sync());
   }
 
+  const rowOf = (id) => box.querySelector(`[data-id="${CSS.escape(id)}"]`);
+
+  /** Tegner delene på nytt. Øvelsen `from` (ellers den øverste hun ser) blir stående, eller `to` på dens plass. */
+  function build(from, to = from) {
+    const anchor = from ? rowOf(from) : [...box.querySelectorAll('[data-id]')].find((el) => el.getBoundingClientRect().bottom > 100);
+    const before = anchor?.getBoundingClientRect().top;
+    groups = draft.parts.map((part, index) => (editing ? editPart : renderPart)({ ...ctx, part, index, entries: entriesIn(index) }));
+    box.replaceChildren(...groups.map((g) => g.el));
+    sync();
+    const after = anchor && rowOf(to ?? anchor.dataset.id);
+    if (after) window.scrollBy(0, after.getBoundingClientRect().top - before);
+  }
+
   /** Etter hver lagring. Timeren kan ha huket av noe mens siden er åpen, og det må med i utkastet her. */
   function onstore() {
-    const saved = getDraft(workout.id);
+    const saved = getDraft(workoutId);
     started = Boolean(saved);
     warning.report(lastSaveOk());
     if (!saved) return;
     draft.startedAt = saved.startedAt;
     let news = false;
     for (const { exerciseId, sets, timerName } of saved.entries) {
-      const entry = entryOf(draft, { id: exerciseId });
+      const entry = draft.entries.find((e) => e.exerciseId === exerciseId);
       entry?.sets.forEach((s, i) => {
         if (s.done || !sets[i]?.done) return;
         s.done = true;
@@ -303,14 +362,90 @@ function renderWorkout(root, workout, mount) {
     if (news) keepInPlace(root.querySelector(':is(input, textarea):focus') ?? root, sync);
   }
 
-  /** Et sett er huket av: lukk det som er ferdig fra før, og åpne neste når denne er i mål. */
+  /** Noe er huket av: lukk det som er ferdig fra før, og gå videre til neste når denne er i mål. */
   function oncheck(current, row) {
     const folds = groups.flatMap((g) => g.folds);
     keepInPlace(row, () => folds.forEach((f) => { if (f !== current && f.done()) f.setOpen(false); }));
     const next = current.done() && folds.slice(folds.indexOf(current) + 1).find((f) => !f.done());
     if (!next) return;
     next.setOpen(true);
-    next.el.scrollIntoView({ block: 'nearest', behavior: calmMotion.matches ? 'auto' : 'smooth' });
+    show(next.el);
+  }
+
+  const show = (el) => el.scrollIntoView({
+    block: el.offsetHeight > innerHeight * .6 ? 'start' : 'nearest', behavior: calmMotion.matches ? 'auto' : 'smooth',
+  });
+
+  // ---------- Endringer i økta ----------
+
+  function restructure(from, to) {
+    clearUndo();
+    evenRounds(draft);
+    draft.edited = true; // malen kan også være endret, så bare dette avgjør om hun får spørsmål om den
+    save();
+    build(from, to);
+  }
+
+  async function add(index) {
+    const part = draft.parts[index];
+    const id = await pickExercise({ title: 'Legg til øvelse', exclude: ids() });
+    if (!id || !box.isConnected) return;
+    const mates = part.rounds ? entriesIn(index) : [];
+    const like = mates.length ? { sets: mates[0].sets.length, reps: mates.find((e) => e.reps)?.reps, sec: mates.find((e) => e.sec)?.sec } : undefined;
+    draft.entries.splice(draft.entries.findLastIndex((e) => e.part <= index) + 1, 0, buildEntry(defaultItem(id, like), index, workoutId));
+    opened.add(id);
+    restructure();
+    show(rowOf(id));
+  }
+
+  async function swap(entry) {
+    const old = entry.exerciseId;
+    const id = await pickAlternative(old, { exclude: ids().filter((x) => x !== old) });
+    if (!id || !box.isConnected) return;
+    const { part, sets, reps, sec } = entry;
+    const { rounds } = draft.parts[part];
+    const isLeft = (s) => !s.done && !s.skip;
+    const left = sets.filter(isLeft).length;
+    const keep = sets.some((s) => s.done);
+    const before = [...draft.entries];
+    const entryNew = buildEntry(defaultItem(id, { sets: rounds ? sets.length : left, reps, sec }), part, workoutId);
+    const extra = (entry.extra ?? 0) + (rounds ? 0 : sets.length - left);
+    if (extra) entryNew.extra = extra;
+    if (keep) {
+      entry.out = true;
+      entry.sets = rounds ? sets.map((s) => (isLeft(s) ? { ...s, skip: true } : s)) : sets.filter((s) => s.done);
+    }
+    draft.entries.splice(before.indexOf(entry) + (keep ? 1 : 0), keep ? 0 : 1, entryNew);
+    evenRounds(draft);
+    if (rounds) entryNew.sets.forEach((s, i) => { if (!isLeft(sets[i])) s.skip = true; });
+    opened.delete(old);
+    opened.add(id);
+    restructure(old, keep ? old : id);
+    offerUndo(`Byttet til ${getExercise(id).name}`, () => {
+      draft.entries = before;
+      entry.sets = sets;
+      if (keep) delete entry.out;
+      opened.add(old);
+      restructure(keep ? old : id, old);
+    });
+  }
+
+  function remove(entry) {
+    const before = [...draft.entries];
+    draft.entries = before.filter((e) => e !== entry);
+    editing = draft.entries.length > 0;
+    restructure();
+    offerUndo(`${getExercise(entry.exerciseId).name} er tatt ut`, () => { draft.entries = before; restructure(); });
+  }
+
+  /** Bytter plass med naboen i samme del. */
+  function move(entry, step) {
+    const mates = entriesIn(entry.part);
+    const other = mates[mates.indexOf(entry) + step];
+    if (!other) return;
+    draft.entries = draft.entries.map((e) => (e === entry ? other : e === other ? entry : e));
+    restructure(entry.exerciseId);
+    rowOf(entry.exerciseId).querySelector(`[data-step="${step}"]`).focus({ preventScroll: true });
   }
 
   function remount() {
@@ -318,6 +453,8 @@ function renderWorkout(root, workout, mount) {
     mount();
     window.scrollTo(0, y);
   }
+
+  // ---------- Slutt ----------
 
   async function discard() {
     const ok = await sheet({
@@ -329,17 +466,17 @@ function renderWorkout(root, workout, mount) {
       ],
     });
     if (!ok) return;
-    discardDraft(workout.id);
-    mount();
-    window.scrollTo(0, 0);
+    discardDraft(workoutId);
+    location.replace('#hjem');
   }
 
   async function finish() {
     document.activeElement?.blur();
-    const left = items.filter(counts)
-      .map((it) => ({ ...it, sets: it.sets.filter((s) => !s.done && (!isValued(it.ex) || (s.reps ?? s.sec))) }))
+    const all = items();
+    const left = all.filter(counts)
+      .map((it) => ({ ...it, sets: it.sets.filter((s) => !s.done && (!isLogged(it.ex) || (s.reps ?? s.sec))) }))
       .filter((it) => it.sets.length);
-    const noneDone = !items.some((it) => it.sets.some((s) => s.done));
+    const noneDone = !all.some((it) => it.sets.some((s) => s.done));
     if (noneDone || left.some((it) => it.ex.type !== 'check')) {
       const choice = await askAboutUnchecked(left, noneDone);
       if (!choice) return;
@@ -349,28 +486,28 @@ function renderWorkout(root, workout, mount) {
     sync();
     if (!saved) { toast('Økta er ikke lagret'); return; }
 
-    const summary = summarize(workout, items); // før finishDraft, som gjør dette til «sist»
-    finishDraft(workout.id);
-    mount();
-    window.scrollTo(0, 0);
-    if (lastSaveOk()) showSummary(workout, summary);
+    // Alt dette må regnes ut før finishDraft, som gjør økta til «sist» og utkastet borte.
+    const summary = summarize(draft, items());
+    const plan = { ...draft, entries: draft.entries.filter((e) => !e.out).map((e) => ({ ...e, sets: Array(e.sets.length + (e.extra ?? 0)) })) };
+    const offer = isFree ? 'new' : draft.edited && differsFromWorkout(plan) && 'update';
+    const session = finishDraft(workoutId);
+    const here = location.hash;
+    let goTo = '#hjem';
+    if (lastSaveOk()) goTo = await showSummary(draft, summary, offer && saveOffer(offer, workoutFrom(plan), session));
     else {
-      sheet({
+      await sheet({
         title: 'Økta er ikke lagret på telefonen',
         body: 'Telefonen har trolig ikke mer plass. Ikke lukk appen. Frigjør plass, og ta en sikkerhetskopi under Statistikk.',
         actions: [{ label: 'Lukk' }],
       });
     }
+    if (location.hash === here) location.replace(goTo);
   }
 
-  const previous = getSessions().find((s) => s.workoutId === workout.id);
+  const ctx = { draft, opened, changed, build, restructure, add, swap, remove, move, oncheck, remount };
   root.replaceChildren(
-    h('header', { class: 'page-head' },
-      h('p', { class: 'kicker' }, `${workout.name} · ${workout.day}`),
-      h('h1', {}, workout.title),
-      h('p', { class: 'sub' }, previous
-        ? `Sist gjort ${dateRelative(previous.startedAt)}`
-        : 'Skriv inn tallene dine og huk av hvert sett. Neste gang er de fylt ut på forhånd.')),
+    backLink('#hjem', 'Trening'),
+    h('header', { class: 'page-head' }, pageTitle(draft.name, draft.title, draft.day), sub),
     stored && !isToday(stored.startedAt) ? h('section', { class: 'card wo-stale' },
       h('h2', {}, 'Du har en påbegynt økt'),
       h('p', { class: 'muted' }, `Den er fra ${dateLong(stored.startedAt)} og er ikke fullført.`),
@@ -378,24 +515,23 @@ function renderWorkout(root, workout, mount) {
         h('button', { type: 'button', class: 'btn', onclick: finish }, 'Fullfør den'),
         h('button', { type: 'button', class: 'btn', onclick: () => { draft.startedAt = new Date().toISOString(); save(); remount(); } }, 'Fortsett i dag'),
         h('button', { type: 'button', class: 'btn btn-danger', onclick: discard }, 'Forkast'))) : '',
-    h('div', { class: 'wo-progress' }, count, warning.el, h('span', { class: 'wo-bar', 'aria-hidden': 'true' }, fill)),
-    ...groups.map((g) => g.el),
-    noteField(draft, changed),
-    h('footer', { class: 'wo-end' },
-      workout.footnote && h('p', { class: 'muted' }, workout.footnote),
-      h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: finish }, 'Fullfør økt'),
-      discardButton),
-  );
+    progress, box, note, end);
+  build();
 
-  const mainDone = items.every((it) => it.part.bonus || it.ex.type === 'check' || allDone(it.sets));
+  const mainDone = items().every((it) => it.part.bonus || it.ex.type === 'check' || allDone(it.sets));
   const steps = groups.filter((g) => !g.bonus || mainDone).flatMap((g) => g.steps);
   const next = steps.find((s) => !s.done());
   next?.setOpen?.(true);
-  sync();
   // Er hun i gang i dag, vil hun rett til det som gjenstår. Den første øvelsen synes alt fra toppen.
   const resume = stored && isToday(stored.startedAt) && steps.indexOf(next) > 0;
   return { onstore, resumeAt: resume ? next.el : null };
 }
+
+/** Navnet står over tittelen, med mindre økta bare har det ene. */
+const pageTitle = (name, title, day) => {
+  const kicker = facts(title && title !== name && name, day);
+  return [kicker && h('p', { class: 'kicker' }, kicker), h('h1', {}, title || name)].filter(Boolean);
+};
 
 function askAboutUnchecked(left, noneDone) {
   if (noneDone) {
@@ -408,7 +544,8 @@ function askAboutUnchecked(left, noneDone) {
       ],
     });
   }
-  const names = left.map(({ ex, sets }) => (isValued(ex) ? `${ex.name} (${sets.length} sett)` : ex.name));
+  const unit = (n, part) => (part.rounds ? `${n} ${n === 1 ? 'runde' : 'runder'}` : `${n} sett`);
+  const names = left.map(({ ex, sets, part }) => (isLogged(ex) ? `${ex.name} (${unit(sets.length, part)})` : ex.name));
   return sheet({
     title: 'Noe er ikke huket av',
     body: `${listNames(names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} øvelser til`] : names)}.`,
@@ -422,63 +559,128 @@ function askAboutUnchecked(left, noneDone) {
 
 // ---------- Delene i økta ----------
 
-const timerLink = (timerId, workoutId, label) => h('a', { class: 'btn btn-block wo-timer', href: `#timer-${timerId}~${workoutId}` },
-  icon('play'), label, h('span', { class: 'num' }, clock(totalSec(getTimer(timerId)))));
+const timerButton = (href, label, timer) => h('a', { class: 'btn btn-block wo-outline', href },
+  icon('play'), label, h('span', { class: 'num' }, clock(totalSec(timer))));
+
+const partSection = ({ part }, ...children) => h('section', { class: 'section' },
+  h('div', { class: 'section-head' },
+    part.title && h('h2', {}, part.title),
+    part.note && h('p', {}, part.bonus ? `Frivillig. ${part.note}` : part.note)),
+  children);
 
 function renderPart(ctx) {
-  const { workout, part } = ctx;
-  const { list, folds, steps = folds, foot, sync } = part.rounds ? roundList(ctx) : exerciseList(ctx);
+  const { draft, part, index, entries, add } = ctx;
+  if (!draft.entries.length && draft.parts.length === 1) {
+    return {
+      folds: [], steps: [], sync() {},
+      el: h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: () => add(index) }, icon('plus'), 'Legg til øvelse'),
+    };
+  }
+  const { list, folds, steps = folds, sync } = (part.rounds && entries.length ? circuit : exerciseList)(ctx);
+  const timer = part.timerId && entries.length && getTimer(part.timerId);
+  const el = partSection(ctx,
+    timer && timerButton(`#timer-${part.timerId}~${draft.workoutId}`, 'Start med timer', timerForDraft(timer, draft, getExercise)?.timer ?? timer),
+    list,
+    // I en del med bare intervaller er knappen mest i veien. Der ligger den under «Endre økta».
+    (!entries.length || entries.some((e) => isLogged(exerciseOf(e)))) && addButton(ctx),
+    part.plan && weekPlan(ctx));
+  if (part.rounds) folds.forEach((f) => { f.el = el; });
+  return { bonus: part.bonus, folds, steps, sync, el }; // steps: det som skal gjøres, utenom oppvarming og tøying
+}
+
+const addButton = ({ index, add }) => h('div', { class: 'wo-foot' }, quietButton('plus', 'Legg til øvelse', () => add(index)));
+
+/** «Endre økta»: flytt, ta ut og legg til. */
+function editPart(ctx) {
+  const { entries, move, remove } = ctx;
+  const row = (entry, i) => {
+    const { name } = exerciseOf(entry);
+    const button = (glyph, label, onclick, props) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, onclick, ...props }, icon(glyph));
+    const moveButton = (glyph, label, step) => button(glyph, `Flytt ${name} ${label}`, () => move(entry, step),
+      { 'data-step': step, 'aria-disabled': String(!entries[i + step]) });
+    return h('li', { class: 'wo-edit-row', 'data-id': entry.exerciseId },
+      h('div', { class: 'wo-head-text' }, h('h3', { class: 'wo-name' }, name), h('p', { class: 'wo-meta' }, target(entry))),
+      moveButton('up', 'opp', -1), moveButton('down', 'ned', 1), button('close', `Ta ut ${name}`, () => remove(entry)));
+  };
   return {
-    bonus: part.bonus,
-    folds,
-    steps, // det som skal gjøres, utenom oppvarming og tøying
-    sync,
-    el: h('section', { class: 'section' },
-      h('div', { class: 'section-head' },
-        h('h2', {}, part.title),
-        part.note && h('p', {}, part.bonus ? `Frivillig. ${part.note}` : part.note)),
-      part.timerId && timerLink(part.timerId, workout.id, 'Start med timer'),
-      list, foot, part.plan && weekPlan(ctx)),
+    folds: [], steps: [], sync() {},
+    el: partSection(ctx, entries.length > 0 && h('ul', { class: 'wo-list' }, entries.map(row)), addButton(ctx)),
   };
 }
 
 /** Øvelsene under hverandre, hver med sine sett. */
-function exerciseList({ workout, part, entryFor, changed, oncheck }) {
-  const week = planWeek();
-  const rows = part.exercises.map((ex) => {
-    const entry = entryFor(ex);
-    const [set] = entry.sets;
-    if (isValued(ex)) return exerciseFold({ workout, ex, sets: entry.sets, changed, oncheck });
-    const timerId = ex.timerId === 'plan' ? planTimerId(week) : ex.timerId;
-    const program = timerId && programName(ex);
-    const meta = () => {
-      if (entry.timerName && entry.timerName !== program) return `Kjørt: ${entry.timerName}`;
-      return ex.timerId === 'plan' ? `Uke ${week}: ${program}` : facts(ex.target, ex.detail);
-    };
-    return checkItem({
-      ex,
-      meta,
-      isDone: () => set.done,
-      toggle: () => {
-        set.done = !set.done;
-        if (!set.done) delete entry.timerName;
-        else if (program) entry.timerName = program;
-        changed();
-      },
-      extra: timerId && timerLink(timerId, workout.id, 'Start timeren'),
-    });
-  });
+function exerciseList(ctx) {
+  const rows = ctx.entries.map((entry) => (isLogged(exerciseOf(entry)) ? exerciseFold : checkRow)(ctx, entry));
   return {
-    list: h('ul', { class: 'wo-list' }, rows.map((r) => r.el)),
+    list: rows.length > 0 && h('ul', { class: 'wo-list' }, rows.map((r) => r.el)),
     folds: rows.filter((r) => r.setOpen),
-    steps: rows.filter((_, i) => part.exercises[i].type !== 'check'),
+    steps: rows.filter((_, i) => exerciseOf(ctx.entries[i]).type !== 'check'),
     sync: () => rows.forEach((r) => r.sync()),
   };
 }
 
-function exerciseFold({ workout, ex, sets, changed, oncheck }) {
-  const last = lastEntry(ex.id, workout.id);
-  const before = (e) => last && lastText(e, last, last.sets, workout.id);
+/** Oppvarming, tøying og intervaller. */
+function checkRow({ draft, changed }, entry) {
+  const ex = exerciseOf(entry);
+  const [set] = entry.sets;
+  const week = planWeek();
+  const byPlan = entry.timerId === 'plan';
+  const timerId = byPlan ? planTimerId(week) : entry.timerId;
+  const timer = timerId && getTimer(timerId);
+  const meta = () => {
+    if (entry.timerName && entry.timerName !== timer?.name) return `Kjørt: ${entry.timerName}`;
+    return byPlan ? `Uke ${week}: ${timer.name}` : facts(timer?.name, ex.detail);
+  };
+  return checkItem({
+    ex,
+    meta,
+    isDone: () => set.done,
+    toggle: () => {
+      set.done = !set.done;
+      if (!set.done) delete entry.timerName;
+      else if (timer) entry.timerName = timer.name;
+      changed();
+    },
+    extra: timer ? timerButton(`#timer-${timerId}~${draft.workoutId}`, 'Start timeren', timer)
+      : ex.type === 'interval' && h('button', { type: 'button', class: 'btn btn-block wo-outline', onclick: () => pickTimer(draft.workoutId) }, icon('play'), 'Velg intervaller'),
+  });
+}
+
+const timerRow = (timer, workoutId, lead, current) => h('li', {},
+  h('a', { href: `#timer-${timer.id}~${workoutId}`, 'aria-current': current && 'step' },
+    lead && h('span', { class: 'num wo-times-lead' }, lead),
+    h('span', { class: 'wo-times-name' }, timer.name),
+    h('span', { class: 'num' }, clock(totalSec(timer))),
+    icon('next')));
+
+/** Mageøkta og andre timere med navn på dragene hører til en sirkel, ikke på tredemølla. */
+const pickTimer = (workoutId) => sheet({
+  title: 'Velg intervaller',
+  body: h('ul', { class: 'wo-times' }, getTimers().filter((t) => !t.cycles.some((c) => c.labels)).map((t) => timerRow(t, workoutId))),
+});
+
+/** «Vis hvordan» og «Alternativer». Er øvelsen gjort, er det ikke noe å bytte. */
+function helpButtons({ swap, build }, entry, isDone) {
+  const { exerciseId } = entry;
+  const showHow = async () => {
+    const before = JSON.stringify(getExercise(exerciseId));
+    await showHowTo(exerciseId);
+    if (JSON.stringify(getExercise(exerciseId)) !== before) build(exerciseId); // egne øvelser kan endres i arket
+  };
+  const alternatives = quietButton('swap', 'Alternativer', () => swap(entry));
+  return {
+    el: h('div', { class: 'wo-help' }, quietButton('figure', 'Vis hvordan', showHow), alternatives),
+    sync: () => { alternatives.hidden = isDone(); },
+  };
+}
+
+function exerciseFold(ctx, entry) {
+  const { draft, opened, changed, oncheck } = ctx;
+  const ex = exerciseOf(entry);
+  const { sets } = entry;
+  const last = lastEntry(ex.id, draft.workoutId);
+  const done = () => allDone(sets);
+  const help = helpButtons(ctx, entry, done);
   let rows;
   const list = h('div', {});
   const rebuild = () => {
@@ -488,7 +690,7 @@ function exerciseFold({ workout, ex, sets, changed, oncheck }) {
     list.replaceChildren(...rows.map((r) => r.el));
     remove.hidden = sets.length === 1;
   };
-  const restructure = () => { rebuild(); changed(); };
+  const restructure = () => { rebuild(); draft.edited = true; changed(); };
   const remove = quietButton('minus', 'Fjern sett', () => {
     const removed = sets.pop();
     restructure();
@@ -497,87 +699,138 @@ function exerciseFold({ workout, ex, sets, changed, oncheck }) {
   const add = quietButton('plus', 'Legg til sett', () => { sets.push({ ...sets.at(-1), done: false }); restructure(); });
   rebuild();
   const item = fold({
+    id: ex.id,
+    opened,
     name: ex.name,
     body: h('div', { class: 'wo-body' },
-      last && h('p', { class: 'wo-last' }, before(ex)),
+      last && h('p', { class: 'wo-last' }, lastText(ex, last, draft.workoutId)),
       ex.tip && h('p', { class: 'wo-tip' }, ex.tip),
+      help.el,
       list,
       h('div', { class: 'wo-foot' }, add, remove)),
-    done: () => allDone(sets),
+    done,
     meta: (open) => {
-      if (open) return facts(ex.target, ex.detail);
-      const done = sets.filter((s) => s.done).length;
-      if (done === sets.length) return setsText(ex, sets);
-      return done ? `${done} av ${sets.length} sett gjort` : facts(ex.target, before({ ...ex, perSide: false })); // målet sier det alt
+      if (open) return facts(target(entry), ex.detail);
+      const count = sets.filter((s) => s.done).length;
+      if (count === sets.length) return setsText(ex, sets);
+      // Målet sier alt at det er per bein.
+      return count ? `${count} av ${sets.length} sett gjort` : facts(target(entry), last && lastText({ ...ex, each: null }, last, draft.workoutId));
     },
-    syncBody: () => rows.forEach((r) => r.sync()),
+    syncBody: () => { rows.forEach((r) => r.sync()); help.sync(); },
   });
   return item;
 }
 
-/** Sirkel: én utfoldbar rad per runde, med øvelsene i den rekkefølgen hun gjør dem. */
-function roundList({ workout, part, entryFor, changed, oncheck }) {
-  const exercises = part.exercises.map((ex) => ({ ex, sets: entryFor(ex).sets, last: lastEntry(ex.id, workout.id) }));
-  const count = () => exercises[0].sets.length;
-  const list = h('ul', { class: 'wo-list' });
-  const folds = [];
+/** Sirkel: hver øvelse har ett sett felter som gjelder alle rundene, og rundene hukes av samlet under. */
+function circuit(ctx) {
+  const { draft, entries, opened, changed, restructure, oncheck } = ctx;
+  const count = entries[0].sets.length;
+  const round = (r) => entries.map((e) => e.sets[r]).filter(inPlan);
+  const rounds = Array.from({ length: count }, (_, r) => r);
+  const isPartial = (r) => !allDone(round(r)) && round(r).some((s) => s.done);
 
-  const buildRound = (r) => {
-    const round = exercises.map(({ sets }) => sets[r]);
-    const rows = exercises.map(({ ex, sets }, i) => logRow({
-      ex, sets, set: round[i], label: `${ex.name}, runde ${r + 1}`, onchange: changed, oncheck: (row) => oncheck(item, row),
-    }));
-    const stations = exercises.map(({ ex, last }, i) => h('div', { class: 'wo-station' },
-      h('h4', {}, ex.name),
-      h('p', { class: 'wo-meta' }, facts(ex.target, last?.sets[r] && lastText({ ...ex, perSide: false }, last, [last.sets[r]], workout.id))),
-      r === 0 && h('p', { class: 'wo-tip' }, [ex.detail, ex.tip].filter(Boolean).join('. ')),
-      rows[i].el));
+  const station = (entry) => {
+    const ex = exerciseOf(entry);
+    const { sets } = entry;
+    const mine = () => sets.filter(inPlan);
+    const done = () => allDone(mine());
+    const last = lastEntry(ex.id, draft.workoutId);
+    const help = helpButtons(ctx, entry, done);
+    const fields = setFields(ex, sets, sets[0], ex.name, () => { evenRounds(draft); changed(); }, 'sek');
+    const single = rounds.filter((r) => inPlan(sets[r])).map((r) => {
+      const el = h('button', { type: 'button', class: 'wo-round num', 'aria-label': `${ex.name}, runde ${r + 1}`, onclick: () => {
+        sets[r].done = !sets[r].done;
+        changed();
+        if (sets[r].done) oncheck(step, el);
+      } }, r + 1);
+      return { el, sync: () => el.setAttribute('aria-pressed', sets[r].done) };
+    });
     const item = fold({
-      name: `Runde ${r + 1}`,
-      body: h('div', { class: 'wo-body' }, stations),
-      done: () => allDone(round),
-      meta: (open) => {
-        const done = round.filter((s) => s.done).length;
-        if (done === round.length) return 'Ferdig';
-        if (done) return `${done} av ${round.length} øvelser gjort`;
-        return r === 0 && !open ? listNames(exercises.map(({ ex }) => ex.name)) : `${round.length} øvelser`;
+      id: ex.id,
+      opened,
+      name: ex.name,
+      pinned: fields.length > 0 && h('div', { class: 'wo-set' }, fields.map((f) => f.el)),
+      body: h('div', { class: 'wo-body' },
+        last && h('p', { class: 'wo-last' }, lastText(ex, last, draft.workoutId)),
+        ex.tip && h('p', { class: 'wo-tip' }, ex.tip),
+        isLogged(ex) && help.el,
+        h('div', { class: 'wo-single-rounds', role: 'group', 'aria-label': `${ex.name}, gjort i runde` }, h('span', { 'aria-hidden': 'true' }, 'Gjort i runde'), single.map((b) => b.el))),
+      done,
+      meta: () => {
+        const n = mine().filter((s) => s.done).length;
+        const progress = (entry.out || rounds.some(isPartial)) && (n ? `gjort i ${n} av ${count}` : 'ikke gjort');
+        return facts(target(entry), ex.detail, !done() && progress);
       },
-      syncBody: () => rows.forEach((x) => x.sync()),
+      syncBody: () => { [...fields, ...single, help].forEach((x) => x.sync()); },
     });
-    return item;
+    item.el.classList.add('wo-station');
+    item.el.classList.toggle('is-compact', fields.length === 1);
+    return { ...item, entry, fields };
   };
-  const addFold = () => {
-    folds.push(buildRound(folds.length));
-    list.append(folds.at(-1).el);
-  };
-  while (folds.length < count()) addFold();
+  const stations = entries.map(station);
 
-  const remove = quietButton('minus', 'Fjern runde', () => {
-    const removed = exercises.map(({ sets }) => sets.pop());
-    folds.pop().el.remove();
-    changed();
-    if (!removed.some((s) => s.done)) return;
-    offerUndo('Runden er fjernet', () => {
-      exercises.forEach(({ sets }, i) => sets.push(removed[i]));
-      addFold();
+  const status = h('p', { class: 'wo-meta', role: 'status' });
+  const buttons = rounds.map((r) => {
+    const fill = h('i');
+    const el = h('button', { type: 'button', class: 'wo-round num', onclick: () => {
+      document.activeElement?.blur();
+      const first = !rounds.some((x) => round(x).some((s) => s.done));
+      const done = !allDone(round(r));
+      round(r).forEach((s) => { s.done = done; });
       changed();
+      // Mangler det en vekt, er det nok å minne om det én gang.
+      if (done && !(first && focusMissing(stations.flatMap((s) => s.fields)))) oncheck(step, el);
+    } });
+    return {
+      el,
+      sync: () => {
+        const sets = round(r);
+        const n = sets.filter((s) => s.done).length;
+        el.setAttribute('aria-pressed', n === sets.length ? 'true' : n ? 'mixed' : 'false');
+        el.setAttribute('aria-label', `Runde ${r + 1}${isPartial(r) ? `, ${n} av ${sets.length} øvelser gjort` : ', ferdig'}`);
+        el.replaceChildren(n === sets.length ? icon('check') : String(r + 1), isPartial(r) ? fill : '');
+        fill.style.inlineSize = `${(n / sets.length) * 100}%`;
+      },
+    };
+  });
+
+  const edit = (glyph, label, onclick, hidden) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, hidden, onclick }, icon(glyph));
+  const add = () => {
+    entries.forEach(({ sets, out }) => {
+      const { kg, reps, sec } = sets[0];
+      sets.push({ kg, reps, sec, done: false, ...(out && { skip: true }) });
     });
-  });
-  const add = quietButton('plus', 'Legg til runde', () => {
-    exercises.forEach(({ sets }) => sets.push({ ...sets.at(-1), done: false }));
-    addFold();
-    folds.at(-1).setOpen(true);
-    changed();
-  });
+    restructure();
+  };
+  const remove = () => {
+    const removed = entries.map(({ sets }) => sets.pop());
+    restructure();
+    if (removed.some((s) => s.done)) offerUndo('Runden er fjernet', () => { entries.forEach(({ sets }, i) => sets.push(removed[i])); restructure(); });
+  };
+  // Rundene hukes av samlet, så i rekka av ting å gjøre er sirkelen ett steg.
+  const step = { done: () => rounds.every((r) => allDone(round(r))), setOpen() {} };
   return {
-    list,
-    folds,
-    foot: h('div', { class: 'wo-foot' }, add, remove),
-    sync: () => { remove.hidden = count() === 1; folds.forEach((f) => f.sync()); },
+    list: [
+      h('ul', { class: 'wo-list' }, stations.map((s) => s.el)),
+      h('div', { class: 'wo-rounds' },
+        h('div', { class: 'wo-rounds-head' },
+          h('div', { class: 'wo-head-text' }, h('h3', { class: 'wo-name' }, 'Runder'), status),
+          edit('minus', 'Fjern en runde', remove, count === 1), edit('plus', 'Legg til en runde', add)),
+        h('div', { class: 'wo-round-row' }, buttons.map((b) => b.el))),
+    ],
+    folds: [step],
+    sync: () => {
+      const done = rounds.filter((r) => allDone(round(r))).length;
+      const partial = rounds.find(isPartial);
+      status.textContent = partial != null ? `${round(partial).filter((s) => s.done).length} av ${round(partial).length} øvelser i runde ${partial + 1}`
+        : done === count ? 'Alle er gjort'
+          : done ? `${done} av ${count} gjort` : 'Huk av når en runde er ferdig';
+      [...stations, ...buttons].forEach((x) => x.sync());
+    },
   };
 }
 
-function weekPlan({ workout, remount }) {
+function weekPlan({ draft, remount }) {
   const week = planWeek();
   const setWeek = (w) => { if (!setPlanWeek(w)) toast('Uka er ikke lagret'); remount(); };
   const pickWeek = () => sheet({
@@ -589,56 +842,71 @@ function weekPlan({ workout, remount }) {
   });
   return h('div', { class: 'wo-plan' },
     h('div', { class: 'wo-plan-head' }, h('h3', {}, `Uke ${week} av ${PLAN_WEEKS}`), quietButton(null, 'Endre uke', pickWeek)),
-    h('ul', {}, INTERVAL_PLAN.map(({ weeks, timerId }) => {
-      const timer = getTimer(timerId);
-      return h('li', {}, h('a', { href: `#timer-${timerId}~${workout.id}`, 'aria-current': weeks.includes(week) && 'step' },
-        h('span', { class: 'num' }, `Uke ${weeks.join('–')}`),
-        h('span', { class: 'wo-plan-name' }, timer.name),
-        h('span', { class: 'num' }, clock(totalSec(timer))),
-        icon('next')));
-    })),
+    h('ul', { class: 'wo-times' }, INTERVAL_PLAN.map(({ weeks, timerId }) => timerRow(getTimer(timerId), draft.workoutId, `Uke ${weeks.join('–')}`, weeks.includes(week)))),
     week === PLAN_WEEKS && h('button', { type: 'button', class: 'btn btn-block', onclick: () => setWeek(1) }, 'Start på nytt fra uke 1'));
 }
 
 // ---------- Oppsummering ----------
 
-function summarize(workout, items) {
+function summarize({ workoutId }, items) {
   const done = items.map((it) => ({ ...it, sets: it.sets.filter((s) => s.done) })).filter((it) => it.sets.length);
-  const valued = done.filter((it) => isValued(it.ex));
+  const logged = done.filter((it) => isLogged(it.ex));
   return {
-    first: !getSessions().some((s) => s.workoutId === workout.id),
+    first: !getSessions().some((s) => s.workoutId === workoutId),
     intervals: done.some((it) => it.ex.type === 'interval'),
-    sets: sum(valued, (it) => it.sets.length),
-    kg: sum(valued, ({ ex, sets }) => sum(sets, (s) => (s.kg ?? 0) * (s.reps ?? 0)) * (ex.perSide ? 2 : 1)),
-    better: valued.flatMap(({ ex, sets }) => {
-      const last = lastEntry(ex.id, workout.id);
-      const text = last?.workoutId === workout.id && improvement(ex, sets, last);
+    sets: sum(logged, (it) => it.sets.length),
+    kg: sum(logged, ({ ex, sets }) => sum(sets, (s) => (s.kg ?? 0) * (s.reps ?? 0)) * (ex.each ? 2 : 1)),
+    better: logged.flatMap(({ ex, sets }) => {
+      const last = lastEntry(ex.id, workoutId);
+      const text = last?.workoutId === workoutId && improvement(ex, sets, last);
       return text ? [{ name: ex.name, text }] : [];
     }),
   };
 }
 
-async function showSummary(workout, { first, intervals, sets, kg, better }) {
+/** Resolver med siden hun skal til. */
+async function showSummary({ name, workoutId }, { first, intervals, sets, kg, better }, offer) {
   const stat = (value, unit, label) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value, unit && h('small', {}, unit)));
-  const goToStats = await sheet({
+  return await sheet({
     title: 'Bra jobbet',
     body: [
-      h('p', {}, `${workout.name}${intervals ? ' med intervaller' : ''} er lagret.${first && sets ? ' Neste gang er tallene fylt ut på forhånd.' : ''}`),
+      h('p', {}, `${name}${intervals ? ' med intervaller' : ''} er lagret.${first && sets && workoutId !== FREE_WORKOUT.id ? ' Neste gang er tallene fylt ut på forhånd.' : ''}`),
       sets > 0 && h('dl', { class: 'wo-totals' }, stat(num(sets), '', 'Sett'), kg > 0 && stat(num(Math.round(kg)), 'kg', 'Løftet til sammen')),
       better.length > 0 && h('h3', { class: 'wo-better' }, 'Bedre enn sist'),
       better.length > 0 && h('ul', {}, better.map((b) => h('li', { class: 'wo-better-row' }, h('span', {}, b.name), h('span', { class: 'num' }, b.text)))),
+      offer,
     ].filter(Boolean),
     actions: [
-      { label: 'Se statistikk', value: true, kind: 'primary' },
-      { label: 'Lukk', kind: 'plain' },
+      { label: 'Ferdig', kind: 'primary' },
+      { label: 'Se statistikk', value: '#statistikk', kind: 'plain' },
     ],
-  });
-  if (goToStats) location.hash = '#statistikk';
+    onopen: (dlg) => { const title = dlg.querySelector('h2'); title.tabIndex = -1; title.focus(); }, // ellers kommer tastaturet opp
+  }) ?? '#hjem';
+}
+
+/** Tilbud i oppsummeringen: ta vare på endringene i malen ('update'), eller gjør en egen økt til en fast økt ('new'). */
+function saveOffer(kind, { id, ...plan }, session) {
+  const box = h('form', { class: 'wo-offer', onsubmit: (e) => { e.preventDefault(); apply(); } });
+  const input = h('input', { class: 'input', id: 'wo-name', type: 'text', maxlength: 40, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'For eksempel Bein og mage' });
+  const apply = () => {
+    const name = input.value.trim();
+    if (kind === 'new' && !name) { input.focus(); return; }
+    const workout = saveWorkout(kind === 'new' ? { ...plan, name, title: '' } : { id, ...plan });
+    // Økta hun nettopp tok, hører til den nye malen. Da står også tallene klare neste gang.
+    if (kind === 'new') updateSession({ ...session, workoutId: workout.id, name, title: '' });
+    box.replaceChildren(h('p', { class: 'wo-offer-done', role: 'status' },
+      lastSaveOk() ? (kind === 'new' ? `${name} ligger nå blant øktene dine.` : 'Endringene gjelder fra neste gang.') : 'Telefonen fikk ikke lagret endringen.'));
+  };
+  box.append(...(kind === 'new'
+    ? [h('h3', {}, 'Vil du bruke økta igjen?'), h('label', { class: 'label', for: 'wo-name' }, 'Gi den et navn'), input]
+    : [h('h3', {}, 'Du endret økta'), h('p', {}, 'Øvelser eller sett er ikke som i planen.')]),
+  h('button', { class: 'btn btn-block wo-outline' }, kind === 'new' ? 'Lagre som fast økt' : 'Bruk endringene neste gang også'));
+  return box;
 }
 
 // ---------- Lagret økt ----------
 
-const backLink = () => h('a', { class: 'wo-back', href: '#statistikk' }, icon('back'), 'Statistikk');
+const backLink = (href, label) => h('a', { class: 'wo-back', href }, icon('back'), label);
 
 /** Datoen slik <input type="date"> vil ha den, i lokal tid. */
 const isoDay = (date) => {
@@ -649,31 +917,47 @@ const isoDay = (date) => {
 export function sessionPage(root, sessionId) {
   const session = getSession(sessionId);
   if (!session) {
-    root.append(backLink(), h('header', { class: 'page-head' },
+    root.append(backLink('#statistikk', 'Statistikk'), h('header', { class: 'page-head' },
       h('h1', {}, 'Fant ikke økta'),
       h('p', { class: 'sub' }, 'Den kan være slettet. De andre øktene dine ligger under Statistikk.')));
     return undefined;
   }
 
-  const workout = getWorkout(session.workoutId);
-  const exercises = workout ? exercisesOf(workout) : [];
-  // Alle øvelsene i økta vises, så noe hun glemte, kan føres i ettertid. Øvelser uten sett lagres ikke.
-  const entries = exercises.map((ex) => session.entries.find((e) => e.exerciseId === ex.id) ?? { exerciseId: ex.id, sets: [] });
-  const retired = session.entries.filter((e) => !entries.includes(e));
-  const rows = exercises.map((ex, i) => savedItem(session, ex, entries[i], changed));
+  // Øvelser uten sett blir stående til hun går ut, så hun kan angre, men lagres ikke.
+  const entries = [...session.entries];
+  const opened = new Set();
+  const rows = [];
+  const list = h('ul', { class: 'wo-list' });
   const warning = saveWarning();
   const sub = h('p', { class: 'sub' });
 
+  function show(entry) {
+    const row = savedItem(entry, { opened, changed });
+    rows.push(row);
+    list.append(row.el);
+  }
   function sync() {
     const date = dateLong(session.startedAt);
     const year = new Date(session.startedAt).getFullYear();
     sub.textContent = facts(date[0].toUpperCase() + date.slice(1) + (year === new Date().getFullYear() ? '' : ` ${year}`), session.timer && clock(session.timer.sec));
+    list.hidden = !rows.length;
     rows.forEach((r) => r.sync());
   }
   function changed() {
-    session.entries = [...entries, ...retired].filter((e) => e.sets.length);
+    session.entries = entries.filter((e) => e.sets.length);
     warning.report(updateSession(session));
     sync();
+  }
+  async function add() {
+    const exerciseId = await pickExercise({ title: 'Legg til øvelse', exclude: entries.map((e) => e.exerciseId) });
+    if (!exerciseId || !list.isConnected) return;
+    const { sets: [set] } = buildEntry(defaultItem(exerciseId), 0, session.workoutId);
+    const entry = { exerciseId, sets: [{ ...set, done: true }] };
+    entries.push(entry);
+    opened.add(exerciseId);
+    show(entry);
+    changed();
+    rows.at(-1).el.scrollIntoView({ block: 'nearest', behavior: calmMotion.matches ? 'auto' : 'smooth' });
   }
   function changeDate(e) {
     const future = e.target.value > isoDay(Date.now()); // iOS håndhever ikke max
@@ -699,14 +983,13 @@ export function sessionPage(root, sessionId) {
     } });
   }
 
+  entries.forEach(show);
   root.append(
-    backLink(),
-    h('header', { class: 'page-head' },
-      h('p', { class: 'kicker' }, workout?.name ?? 'Intervaller'),
-      h('h1', {}, workout?.title ?? session.timer?.name ?? 'Økt'),
-      sub),
+    backLink('#statistikk', 'Statistikk'),
+    h('header', { class: 'page-head' }, pageTitle(session.name, session.title), sub),
     warning.el,
-    rows.length ? h('ul', { class: 'wo-list' }, rows.map((r) => r.el)) : '',
+    list,
+    session.timer ? '' : h('div', { class: 'wo-foot' }, quietButton('plus', 'Legg til øvelse', add)),
     h('section', { class: 'section' },
       h('label', { class: 'label', for: 'wo-date' }, 'Dato'),
       h('input', { class: 'input wo-date', id: 'wo-date', type: 'date', value: isoDay(session.startedAt), max: isoDay(Date.now()), onchange: changeDate })),
@@ -728,22 +1011,17 @@ export function sessionPage(root, sessionId) {
 }
 
 /** En øvelse i en lagret økt. Alle sett er gjort, så knappen på raden fjerner settet. */
-function savedItem(session, ex, entry, changed) {
-  const { sets } = entry;
-  if (!isValued(ex)) {
-    const timerName = entry.timerName ?? (ex.type === 'interval' && programName(ex, new Date(session.startedAt)));
+function savedItem(entry, { opened, changed }) {
+  const { sets, timerName } = entry;
+  const ex = getExercise(entry.exerciseId);
+  if (!isLogged(ex)) {
     return checkItem({
-      ex: { name: ex.name },
-      meta: () => entry.timerName ?? ex.target ?? 'Etter ukeplanen',
+      ex: { id: ex.id, name: ex.name },
+      meta: () => timerName ?? '',
       isDone: () => sets.length > 0,
       toggle: () => {
-        if (sets.length) {
-          sets.length = 0;
-          delete entry.timerName;
-        } else {
-          sets.push({ kg: null, reps: null, sec: null, done: true });
-          if (timerName) entry.timerName = timerName;
-        }
+        if (sets.length) sets.length = 0;
+        else sets.push({ kg: null, reps: null, sec: null, done: true });
         changed();
       },
     });
@@ -763,13 +1041,16 @@ function savedItem(session, ex, entry, changed) {
     list.replaceChildren(...rows.map((r) => r.el));
   };
   const restructure = () => { rebuild(); changed(); };
+  const [first] = sets;
   const add = quietButton('plus', 'Legg til sett', () => {
-    const { kg = null, reps = null, sec = null } = sets.at(-1) ?? lastEntry(ex.id, session.workoutId)?.sets[0] ?? ex;
+    const { kg, reps, sec } = sets.at(-1) ?? first;
     sets.push({ kg, reps, sec, done: true });
     restructure();
   });
   rebuild();
   return fold({
+    id: ex.id,
+    opened,
     name: ex.name,
     body: h('div', { class: 'wo-body' }, list, h('div', { class: 'wo-foot' }, add)),
     done: () => false, // her er hake overflødig; pila viser at raden kan åpnes

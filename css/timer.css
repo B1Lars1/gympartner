@@ -49,6 +49,16 @@
 .ready-total { margin-top: 8px; font-size: 4rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
 .ready-head + .timeline { height: 56px; }
 
+/* På små telefoner skal påminnelsen om lydløs synes uten å rulle. */
+@media (max-height: 700px) {
+  .ready-head { margin-bottom: 16px; }
+  .ready-total { margin-top: 2px; font-size: 3rem; }
+  .ready-head + .timeline { height: 32px; }
+  .ready-head ~ .sound { margin-top: 12px; }
+  .ready-head ~ .sound .sound-text { margin-top: 8px; }
+  .ready-head ~ .sound .sound-remind { margin-top: 8px; padding: 10px 0; }
+}
+
 .ready-parts { margin-top: 32px; }
 .ready-parts li { display: grid; grid-template-columns: 8px 1fr auto; column-gap: 14px; align-items: baseline; padding: 13px 0; border-top: 1px solid var(--line); }
 .ready-parts li:last-child { border-bottom: 1px solid var(--line); }
@@ -61,7 +71,13 @@
 .sound-head h2 { font-size: 1.5rem; }
 .sound-test { margin-right: -20px; }
 .sound .segmented button { padding: 0 4px; }
-.sound-text { margin-top: 10px; color: var(--ink-2); font-size: .9375rem; }
+.sound-text { margin-top: 12px; color: var(--ink-2); font-size: .9375rem; text-wrap: pretty; }
+.sound-remind { display: flex; gap: 14px; margin-top: 14px; padding: 14px 0; border-block: 1px solid var(--line); font-size: .9375rem; }
+.sound-remind > svg { flex: none; width: 24px; height: 24px; margin-top: 1px; color: var(--gold); }
+.sound-remind p { color: var(--ink-2); text-wrap: pretty; }
+.sound-remind .sound-remind-title { color: var(--ink); font-size: 1.0625rem; font-weight: 500; }
+.sound:has(.sound-remind:not([hidden])) + .ready-parts { margin-top: 24px; }
+.sound:has(.sound-remind:not([hidden])) + .ready-parts li:first-child { border-top: 0; }
 
 .ready-start {
   position: sticky;

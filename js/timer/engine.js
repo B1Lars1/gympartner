@@ -23,6 +23,35 @@ export function buildPlan(timer) {
   return { timer, phases, lead, end: at };
 }
 
+/**
+ * Timeren til en del av økta (mageøkta), med øvelsene og rundene som er i utkastet nå. Tidene er timerens egne.
+ * Returnerer { timer, slots }, der slots[runde][drag] er settet som skal hukes av, eller null når timeren ikke
+ * hører til en del med øvelser.
+ */
+export function timerForDraft(timer, draft, getExercise) {
+  const part = draft.parts.findIndex((p) => p.timerId === timer.id);
+  const entries = draft.entries.filter((e) => e.part === part);
+  // Ei runde er settene som skal gjøres. Byttes en øvelse underveis, står hver av de to over den andres runder (skip).
+  const rounds = Array.from({ length: Math.max(0, ...entries.map((e) => e.sets.length)) }, (_, set) => entries
+    .filter((e) => e.sets[set] && !e.sets[set].skip)
+    .map(({ exerciseId, sets }) => ({ exerciseId, set, sec: sets[set].sec }))).filter((round) => round.length);
+  if (!rounds.length) return null;
+  const label = ({ exerciseId }) => {
+    const { name, each } = getExercise(exerciseId);
+    return each ? `${name}, bytt ${each} halvveis` : name;
+  };
+  return {
+    timer: {
+      ...timer,
+      cycles: rounds.map((list, i) => {
+        const { high, low } = timer.cycles[i] ?? timer.cycles.at(-1);
+        return { sets: list.length, high, low, labels: list.map(label) };
+      }),
+    },
+    slots: rounds,
+  };
+}
+
 /** Hvor i økta er vi? `count` og `left` er hele sekunder til visning. */
 export function positionAt(plan, time) {
   const t = Math.max(0, time + EPS);
@@ -46,13 +75,16 @@ export function prevStart(plan, time) {
   return index === 0 || time - phase.start > 3 ? phase.start : plan.phases[index - 1].start;
 }
 
-/** Alle lydsignalene: [{ at, type: 'tick'|'go'|'ease'|'switch'|'finish' }], aldri tettere enn ett sekund. */
+/**
+ * Alle lydsignalene: [{ at, type: 'start'|'tick'|'go'|'ease'|'switch'|'finish' }], uten overlapp.
+ * 'start' kommer idet hun trykker, så hun vet med en gang om lyden virker. Litt luft, så telefonen rekker å åpne den.
+ */
 export function cueList(plan) {
-  const cues = [];
+  const cues = [{ at: .25, type: 'start' }];
   for (const p of plan.phases) {
     const ready = p.kind === 'ready';
-    if (!ready) cues.push({ at: p.start, type: p.kind === 'high' ? 'go' : 'ease' });
-    if (/bytt side/i.test(p.label) && p.sec >= 10) cues.push({ at: p.start + Math.floor(p.sec / 2), type: 'switch' });
+    if (p.start > 0) cues.push({ at: p.start, type: p.kind === 'high' ? 'go' : 'ease' });
+    if (/bytt (side|bein|arm)/i.test(p.label) && p.sec >= 10) cues.push({ at: p.start + Math.floor(p.sec / 2), type: 'switch' });
     for (const k of [3, 2, 1]) {
       if (p.end - k >= p.start + (ready ? 0 : 1)) cues.push({ at: p.end - k, type: 'tick' });
     }
@@ -107,11 +139,10 @@ export class Run {
   get active() { return this.status === 'running' || this.status === 'paused'; }
 
   /** Må kalles direkte fra et trykk, ellers nekter iOS å spille lyd. */
-  start(timer, { sound, workoutId = null }) {
+  start(timer, { sound }) {
     if (this.active) return;
     this.#player?.destroy();
     this.plan = buildPlan(timer);
-    this.workoutId = workoutId;
     this.startedAt = new Date().toISOString();
     this.interrupted = false;
     this.failed = false;
@@ -119,26 +150,15 @@ export class Run {
     this.#index = 0;
     this.#at = 0;
     this.status = 'running';
-    this.#open(sound);
-    this.#player.play();
-    this.#emit();
-  }
-
-  #open(sound) {
-    this.#player?.destroy();
     this.sound = sound;
     this.#player = createPlayer(sound, cueList(this.plan), this.plan.end + TAIL, {
       ontick: () => this.tick(),
       onpause: () => this.#set('paused', true), // samtale, annen app eller frakoblet hodetelefon
       onplay: () => this.#set('running', false),
-      onfail: () => {
-        this.failed = true;
-        this.#open('mix');
-        this.#player.seek(this.#at);
-        if (this.status === 'running') this.#player.play();
-        this.#emit();
-      },
+      onfail: () => { this.failed = true; this.#emit(); },
     });
+    this.#player.play();
+    this.#emit();
   }
 
   #set(status, interrupted) {

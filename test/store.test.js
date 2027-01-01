@@ -236,7 +236,7 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
   assert.equal(entryIn(draft, 'oppvarming').sets[0].done, true);
   assert.equal(entryIn(draft, 'intervaller'), undefined);
   assert.deepEqual(entryIn(s.getDraft('okt2'), 'bicepscurl').sets.map((x) => [x.kg, x.done]), [[8, true], [8, false], [8, false]]);
-  assert.deepEqual(s.getSettings(), { sound: true, planStart: '2027-01-03T23:00:00.000Z', lastBackup: null });
+  assert.deepEqual(s.getSettings(), { sound: 'mix', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null });
   assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
   s.setSettings({});
   assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 2);
@@ -270,7 +270,7 @@ test('full telefon meldes fra om, også når funksjonen returnerer noe annet', a
 
 test('ødelagt lagring tas vare på før den overskrives, og bare første gang', async () => {
   const s = await freshStore('odelagt', '{"version":1,"sessions":[{');
-  s.setSettings({ sound: false });
+  s.setSettings({ sound: 'always' });
   assert.equal(mem.get('gympartner.berget'), '{"version":1,"sessions":[{');
   mem.set('gympartner.v1', 'noe annet');
   await import('../js/store.js?odelagt2');

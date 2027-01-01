@@ -24,7 +24,7 @@ const empty = () => ({
   workouts: null, // null = WORKOUTS uendret
   exercises: [], // øvelser hun har laget selv
   timers: null, // null = PRESETS uendret
-  settings: { sound: true, planStart: null, lastBackup: null },
+  settings: { sound: 'mix', planStart: null, lastBackup: null },
 });
 
 const clone = (x) => structuredClone(x);
@@ -51,7 +51,7 @@ function normalize(raw) {
   return { ...base, ...data, settings: { ...base.settings, ...data.settings } };
 }
 
-/** Versjon 1 hadde faste økter, egne id-er for oppvarming og intervaller per økt, og lydvalget «Med musikk». */
+/** Versjon 1 hadde faste økter, egne id-er for oppvarming og intervaller per økt, og kunne kjøre intervaller uten lyd. */
 function fromV1(raw) {
   const ids = {
     'oppvarming-bein': 'oppvarming', 'oppvarming-overkropp': 'oppvarming', 'oppvarming-gange': 'oppvarming',
@@ -82,7 +82,7 @@ function fromV1(raw) {
   return {
     ...raw, version: VERSION, sessions, drafts,
     timers: raw.timers?.filter((t) => t.id !== 'mandag') ?? null,
-    settings: { ...settings, sound: sound !== 'off' },
+    settings: { ...settings, sound: sound === 'always' ? 'always' : 'mix' },
   };
 }
 
