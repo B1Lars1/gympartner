@@ -11,6 +11,7 @@
 //   b  strak planke i stedet for h/S, t og l: [skulderhøyde, tærnes plass]
 //   k  projisert lengde på armene [over, under, og det samme for den andre armen], m på beina [lår, legg]
 //   w  vridning: grader forfra, fra siden -1 til 1 (1 vrir brystet mot oss). z er høyden på overkroppen
+// above: 1 er sett litt ovenfra, med matta (deepMat) i stedet for gulvstreken.
 // Sluttstillingen arver alt den ikke endrer fra startstillingen.
 
 import { LIBRARY } from './data/exercises.js';
@@ -231,7 +232,7 @@ function body(g, ex, muscles) {
       });
     };
     const drawLeg = () => {
-      const shank = part(legTo, 'shank', ex.shade ? TONE.tightsFar : tights), foot = part(legTo, 'foot', skin), thigh = part(legTo, 'thigh', tights);
+      const shank = part(legTo, 'shank', tights), foot = part(legTo, 'foot', skin), thigh = part(legTo, 'thigh', tights);
       set.push((s) => {
         const a = s[`leg${key}`];
         place(thigh, a.o, a.j, THIGH); place(shank, a.j, a.e, SHANK);
@@ -284,6 +285,9 @@ const pad = (a, b, w = 4) => ({ at: 'back', box: [a, b], draw: (g) => {
 } });
 const bench = (x1, x2, y = 24) => [pad([x1, y], [x2, y]), line([x1 + 5, y - 4], [x1 + 5, 0]), line([x2 - 5, y - 4], [x2 - 5, 0])];
 const mat = (x1, x2) => ({ at: 'back', box: [], draw: (g) => void el('rect', { x: x1, y: -.9, width: x2 - x1, height: 1.5, rx: .7, fill: mix(INK, 20) }, g) });
+/** Matte sett litt ovenfra, så det som peker bakover, ligger på den: venstre og høyre kant, og hvor langt den går ned og opp. */
+const deepMat = (x1, x2, down, up) => ({ at: 'back', box: [[x1 + down, -down], [x2 + down, -down], [x1 - up, up]], draw: (g) => void el('path', {
+  d: `M${x1 + down} ${down}H${x2 + down}L${x2 - up} ${-up}H${x1 - up}Z`, fill: mix(INK, 9), stroke: mix(INK, 16), 'stroke-width': .5, 'stroke-linejoin': 'round' }, g) });
 const box = (x, w, h) => ({ at: 'back', box: [[x, 0], [x + w, h]], draw: (g) => void el('rect', { x, y: -h, width: w, height: h, rx: 1, fill: TONE.pad, stroke: TONE.line, 'stroke-width': .55 }, g) });
 /** Stang sett fra enden, med skive. */
 const plate = (r, at = hand('n'), layer = 'front') => ({ at: layer, pad: r, track: at, draw: (g) => {
@@ -428,7 +432,7 @@ const EX = {
     gear: tower(36, 8, onShank('n', 22, 0)), m: ['glute'] },
 
   'sittende-roing': { k: [
-    { h: [0, 15], t: 14, n: -8, s: [2, 0], l: [43, 17, 0, -80], L: [45, 17.6, 0, -80], a: [41, 36] },
+    { h: [0, 15], t: 9, n: -5, s: [2, 0], l: [43, 17, 0, -80], L: [45, 17.6, 0, -80], a: [42.2, 36] },
     { t: -4, n: 2, s: [-1.5, 0], a: [10.5, 29] }],
     gear: [pad([-12, 8], [22, 8], 3), line([5, 5], [5, 0]), line([-8, 0], [66, 0]), line([45.8, 10], [49, 28]), ...tower(66, 32, undefined, 84), grip(1.5)] },
   'staende-roing': { k: [{ ...CHEST_ROW, a: [30, 21] }, { a: [12, 45] }], flatFar: 1,
@@ -523,9 +527,9 @@ const EX = {
   'russian-twist': { swing: 1, k: [
     { h: [0, 8], t: [-38, -32], n: 14, w: 1, l: [31, 4.6, 0, -14], L: [33, 5, 0, -14], a: [5, 11], A: [6.5, 11.5] },
     { w: -1, a: [11, 12], A: [12.5, 12.5] }], mid: { a: [13, 38], A: [14, 38] }, gear: [mat(-34, 50)] },
-  sideplanke: { front: 1, cross: 1, hold: 2600, toes: 125, shade: 1, k: [
-    { S: [21.3, 26.2], t: 51, n: 8, lx: [-87, 33], Lx: [77, -43], m: [1, .5], ax: [10, 65], A: [-6, 17], k: [1, .5, .8, .8] },
-    { S: [26.4, 27.8], t: 67.7, n: 0, lx: [-67.7, 52.3], Lx: [58, -62], ax: [0, 75], A: [-1, 25] }], gear: [mat(-46, 54)] },
+  sideplanke: { front: 1, cross: 1, hold: 2600, toes: 135, above: 1, k: [
+    { S: [21.3, 26.2], t: 51, n: 8, lx: [-87, 48], Lx: [77, -58], m: [1, .8], ax: [10, 40], A: [-6, 17], k: [1, .8, .8, .8] },
+    { S: [26.4, 27.8], t: 67.7, n: 0, lx: [-67.7, 67.3], Lx: [58, -77], ax: [0, 50], A: [-1, 25] }], gear: [deepMat(-38, 42, 12, 18)] },
   sykkelcrunch: { k: [
     { h: [0, 7.6], t: [-84, -52], n: 20, lx: [158, 100], Lx: [106, 6, 20], w: 1, k: [.7, .7, 1, 1] },
     { lx: [106, 6, 20], Lx: [158, 100], w: -1, k: [1, 1, .7, .7] }], gear: [mat(-50, 50)], grip: (s) => s.ch(1, 9) },
@@ -611,7 +615,7 @@ export function figure(id, { still } = {}) {
   const box = viewBox(ex, keys.flatMap((_, i) => [at(0, i, .5), at(0, i, 1)]), gear), [x, , w] = box;
   const svg = el('svg', { viewBox: box.join(' '), role: 'img', 'aria-label': `Illustrasjon: ${names.get(id).name}`, class: 'figure' });
   if (!style?.isConnected) { style = document.createElement('style'); style.textContent = STYLE; document.head.append(style); }
-  el('path', { d: `M${x + w * .06} .3H${x + w * .94}`, stroke: 'var(--line)', 'stroke-width': .6, 'stroke-linecap': 'round' }, svg);
+  if (!ex.above) el('path', { d: `M${x + w * .06} .3H${x + w * .94}`, stroke: 'var(--line)', 'stroke-width': .6, 'stroke-linecap': 'round' }, svg);
 
   const muscles = ex.m ?? MUSCLE[names.get(id).move] ?? [];
   const draw = (parent, things = gear) => {

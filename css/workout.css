@@ -16,7 +16,7 @@
 .wo-bar { display: block; height: 2px; box-shadow: inset 0 -1px var(--line); }
 .wo-bar i { display: block; height: 2px; background: var(--brand); }
 .wo-warning { padding-bottom: 10px; color: var(--danger); }
-.wo-parts > .section:first-child { margin-top: 28px; }
+.wo-parts > .section:first-child, .wo-scope + .section { margin-top: 28px; }
 
 .wo-stale { margin-bottom: 20px; }
 .wo-stale h2 { font-size: 1.375rem; }
@@ -95,10 +95,10 @@
 }
 
 .wo-check, .wo-remove { flex: none; display: grid; place-items: center end; width: 52px; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-2); }
-.wo-check span { display: grid; place-items: center; width: 32px; height: 32px; border: 1.5px solid var(--ink-3); border-radius: var(--r-m); }
-.wo-check svg { width: 22px; height: 22px; opacity: 0; }
-.wo-check[aria-pressed="true"] span { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
-.wo-check[aria-pressed="true"] svg { opacity: 1; }
+.wo-check span, .wo-box { display: grid; place-items: center; width: 32px; height: 32px; border: 1.5px solid var(--ink-3); border-radius: var(--r-m); }
+.wo-check svg, .wo-box svg { width: 22px; height: 22px; opacity: 0; }
+[aria-pressed="true"] > :is(.wo-check span, .wo-box) { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.wo-check[aria-pressed="true"] svg, [aria-pressed="true"] > .wo-box svg { opacity: 1; }
 .wo-check:active span { border-color: var(--brand); }
 .wo-remove svg { width: 20px; height: 20px; margin-inline-end: 6px; }
 
@@ -143,6 +143,7 @@
 
 /* ---------- Endre økta ---------- */
 
+.wo-scope { margin-top: 16px; color: var(--ink-2); font-size: .9375rem; }
 .wo-edit-row { display: flex; align-items: center; min-height: 72px; padding-block: 8px; }
 .wo-edit-row + .wo-edit-row { border-top: 1px solid var(--line); }
 .wo-edit-row .icon-btn { width: 44px; height: 48px; }
@@ -163,8 +164,8 @@
 .wo-times { border-block: 1px solid var(--line); }
 .wo-times li + li { border-top: 1px solid var(--line); }
 .wo-times a { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--ink-2); font-size: .9375rem; text-decoration: none; }
-.wo-times-lead { width: 74px; }
-.wo-times-name { flex: 1; min-width: 0; }
+.wo-times-lead { min-width: 5em; white-space: nowrap; }
+.wo-times-name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .wo-times a svg { width: 16px; height: 16px; color: var(--ink-3); }
 .wo-times a[aria-current] { color: var(--ink); font-weight: 500; }
 .wo-times a[aria-current] .wo-times-lead { color: var(--gold); }
@@ -196,14 +197,19 @@
 .wo-offer h3 { margin-bottom: 4px; color: var(--ink); font-size: 1.1875rem; }
 .wo-offer .label { margin-top: 10px; }
 .wo-offer .btn { margin-top: 14px; }
+.wo-changes { margin-top: 10px; }
+.wo-changes li { border-top: 1px solid var(--line); }
+.wo-changes button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; background: none; color: var(--ink-2); text-align: start; }
+.wo-changes button[aria-pressed="true"] { color: var(--ink); }
+.wo-box { flex: none; }
 .wo-offer-done { color: var(--ink); }
 
 .wo-back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; margin: -12px 0 8px -6px; color: var(--ink-2); font-weight: 500; text-decoration: none; }
 .wo-back svg { width: 20px; height: 20px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .wo-field, .wo-check span, .wo-round { transition: background-color .18s ease-out, border-color .18s ease-out; }
-  .wo-check svg { transition: opacity .18s ease-out; }
+  .wo-field, .wo-check span, .wo-box, .wo-round { transition: background-color .18s ease-out, border-color .18s ease-out; }
+  .wo-check svg, .wo-box svg { transition: opacity .18s ease-out; }
   .wo-bar i { transition: inline-size .25s ease-out; }
   .wo-body { animation: wo-open .2s ease-out; }
   @keyframes wo-open { from { opacity: 0; } }

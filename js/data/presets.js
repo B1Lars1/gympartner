@@ -2,7 +2,7 @@
 //
 // Oppbygging: oppvarming → for hver syklus: sets × (high + low) → nedtrapping.
 // `rest` ligger mellom syklusene, ikke etter den siste. Siste `low` er med.
-// Faser på 0 sekunder hoppes over. `labels` (valgfritt) navngir hvert drag.
+// Faser på 0 sekunder hoppes over. `labels` (valgfritt) navngir hvert drag, og `highs` gir hvert drag sin egen tid.
 
 export const PRESETS = [
   { id: 'ida', name: 'Idas intervalløkt', warmup: 600, rest: 60, cooldown: 300, cycles: [
@@ -44,7 +44,7 @@ export function phasesOf(timer) {
   timer.cycles.forEach((c, i) => {
     for (let s = 1; s <= c.sets; s++) {
       const at = { cycle: i + 1, set: s, sets: c.sets };
-      add('high', c.high, { ...at, label: c.labels?.[s - 1] });
+      add('high', c.highs?.[s - 1] ?? c.high, { ...at, label: c.labels?.[s - 1] });
       add('low', c.low, at);
     }
     if (i < cycles - 1) add('rest', timer.rest, { cycle: i + 1 });

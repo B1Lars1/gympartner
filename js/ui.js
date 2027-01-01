@@ -50,14 +50,49 @@ export function icon(name) {
   return t.content.firstChild;
 }
 
+// Hvert åpne ark har sitt eget steg i historikken, { sheet: antall åpne ark }, så et sveip tilbake lukker det øverste
+// arket i stedet for å forlate siden. Lukkes arket på en annen måte, går vi tilbake ett steg selv.
+const sheets = []; // åpne ark, nederste først
+let waiting = []; // lukkede ark som ikke kan svare før historikken er på plass
+let leaving = 0; // tidsur mens vi venter på at history.go skal virke
+
+const level = () => history.state?.sheet ?? 0;
+const closeAbove = (n) => { while (sheets.length > n) sheets.pop().close(); };
+
+function settle() {
+  if (leaving) return;
+  const extra = level() - sheets.length;
+  if (extra > 0) {
+    // Kommer det aldri noe popstate, finnes ikke steget, og da skal arkene likevel svare.
+    leaving = setTimeout(() => { leaving = 0; history.replaceState({ ...history.state, sheet: sheets.length }, ''); settle(); }, 1000);
+    history.go(-extra);
+    return;
+  }
+  for (let n = level() + 1; n <= sheets.length; n++) history.pushState({ sheet: n }, '');
+  const done = waiting;
+  waiting = [];
+  done.forEach((resolve) => resolve());
+}
+
+if (globalThis.history) {
+  addEventListener('popstate', () => {
+    clearTimeout(leaving);
+    if (!leaving) closeAbove(level());
+    leaving = 0;
+    settle();
+  });
+  settle(); // lastet siden på nytt med et ark åpent
+}
+
 /**
- * Ark nedenfra. actions: [{ label, value, kind: 'primary'|'danger'|'plain', onclick }]
+ * Ark nedenfra. Svaret kommer når steget i historikken er borte, så det er trygt å bytte side rett etterpå. actions: [{ label, value, kind: 'primary'|'danger'|'plain', onclick }]
  * Resolver med valgt value, eller null hvis arket lukkes. onclick som returnerer false holder arket åpent.
  * body kan være tekst eller node(r). Gir også tilgang til dialog-elementet via onopen(dialog).
  */
 export function sheet({ title, body, actions = [], onopen }) {
   return new Promise((resolve) => {
     let result = null;
+    const opened = performance.now();
     const dlg = h('dialog', { class: 'sheet', 'aria-label': title },
       h('h2', {}, title),
       body && h('div', { class: 'sheet-body' }, body),
@@ -71,10 +106,18 @@ export function sheet({ title, body, actions = [], onopen }) {
         },
       }, a.label))),
     );
-    dlg.addEventListener('click', (e) => { if (e.target === dlg && outside(dlg, e)) dlg.close(); });
-    dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+    // Det andre trykket i et dobbelttrykk skal ikke lukke arket det første åpnet.
+    dlg.addEventListener('click', (e) => { if (e.target === dlg && outside(dlg, e) && performance.now() - opened > 400) dlg.close(); });
+    dlg.addEventListener('close', () => {
+      dlg.remove();
+      if (sheets.includes(dlg)) sheets.splice(sheets.indexOf(dlg), 1);
+      waiting.push(() => resolve(result));
+      settle();
+    });
     document.body.append(dlg);
     dlg.showModal();
+    sheets.push(dlg);
+    settle();
     onopen?.(dlg);
   });
 }

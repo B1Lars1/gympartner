@@ -24,6 +24,7 @@ const tabs = document.getElementById('tabs');
 tabs.append(...TABS.map((t) => h('a', { href: `#${t.id}`, 'data-tab': t.id }, t.glyph(), t.label)));
 
 let cleanup;
+history.scrollRestoration = 'manual'; // sidene begynner øverst, og å lukke et ark skal ikke rulle
 
 function resolve() {
   const hash = decodeURIComponent(location.hash.slice(1));

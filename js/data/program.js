@@ -101,7 +101,7 @@ export const WORKOUTS = [
   },
 ];
 
-/** Tom økt, for når hun vil gjøre noe helt annet. */
+/** Egen økt, for når hun vil gjøre noe helt annet. */
 export const FREE_WORKOUT = { id: 'fri', name: 'Egen økt', title: 'Egen økt', parts: [{ title: 'Øvelser', items: [] }] };
 
 // Ukeplan for intervallene i økt 3.

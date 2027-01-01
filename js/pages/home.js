@@ -88,7 +88,7 @@ export function pickPage(root) {
       workouts.length ? h('ul', { class: 'pick-list' }, workouts.map(sorting ? sortRow : pickRow)) : h('p', { class: 'muted' }, 'Du har ingen faste økter.'),
       workouts.length > 1 ? h('button', { type: 'button', class: 'pick-sort', onclick: () => toggle(!sorting) }, sorting ? 'Ferdig' : 'Endre rekkefølgen') : '',
       sorting ? '' : h('ul', { class: 'pick-other' },
-        other('#okt-fri', free ? `Fortsett ${nameOf(free)}` : 'Tom økt', free ? `Påbegynt ${dateRelative(free.startedAt)}` : 'Start uten plan, og legg til øvelser underveis', 'next'),
+        other('#okt-fri', free ? `Fortsett ${nameOf(free)}` : 'Egen økt', free ? `Påbegynt ${dateRelative(free.startedAt)}` : 'Start uten plan, og legg til øvelser underveis', 'next'),
         other('#rediger-ny', 'Lag en fast økt', 'Sett den opp én gang, og velg den herfra siden', 'plus')));
   };
 

@@ -23,18 +23,18 @@ test('uker starter mandag, tomme uker er null, også over sommertid', () => {
   assert.ok(weeks.every((w) => w.start.getDay() === 1 && w.start.getHours() === 0));
 });
 
-test('tall for måned, rekke og type', () => {
+test('tall i alt, for måneden og uker der målet er nådd', () => {
   const sessions = [
     session('a', 'okt1', at(2026, 12, 14)),
     session('b', 'okt2', at(2026, 12, 23)),
     session('c', 'interval', at(2026, 12, 30)),
   ];
-  assert.deepEqual(stats.countSummary(sessions, new Date(2027, 0, 1)),
-    { total: 3, month: 0, streak: 3 });
-  // Ingen økt ennå denne uken: rekka står. En hel uke uten: den er brutt.
-  assert.equal(stats.countSummary(sessions, new Date(2027, 0, 4)).streak, 3);
-  assert.equal(stats.countSummary(sessions, new Date(2027, 0, 11)).streak, 0);
-  assert.equal(stats.countSummary([], new Date(2027, 0, 1)).streak, 0);
+  const now = new Date(2027, 0, 1);
+  assert.deepEqual(stats.countSummary(sessions, now), { total: 3, month: 0, reached: 0 });
+  // To til i uka 28. des.–3. jan. gir mål. Søndag kveld er med, mandag er neste uke.
+  const more = [...sessions, session('d', 'okt1', at(2026, 12, 28)), session('e', 'okt3', at(2027, 1, 3, 23)), session('f', 'okt1', at(2027, 1, 4, 0))];
+  assert.deepEqual(stats.countSummary(more, now), { total: 6, month: 2, reached: 1 });
+  assert.deepEqual(stats.countSummary([], now), { total: 0, month: 0, reached: 0 });
 });
 
 test('antall per økt: malenes rekkefølge, så slettede med navnet de hadde, intervaller til slutt', () => {

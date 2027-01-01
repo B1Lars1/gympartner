@@ -56,13 +56,16 @@ export function editPage(root, workoutId) {
       if (part.items.some((x) => x.timerId === 'plan')) part.plan = true; else delete part.plan;
     }
     const { id } = saveWorkout({ ...workout, name: workout.name.trim() || unnamed });
-    if (!workout.id) {
-      workout.id = id;
-      history.replaceState(null, '', `#rediger-${id}`);
-      body.querySelector('.ed-more').hidden = false;
-    }
+    workout.id = id;
+    showAddress();
     showWays();
     if (!lastSaveOk()) toast('Telefonen fikk ikke lagret endringen. Frigjør plass og prøv igjen.', undefined, 7000);
+  };
+
+  /** En ny økt får sin egen adresse. Et åpent ark har et eget steg i historikken, så da venter vi til det er lukket. */
+  const showAddress = () => {
+    body.querySelector('.ed-more').hidden = false;
+    if (location.hash === '#rediger-ny' && !history.state?.sheet) history.replaceState(null, '', `#rediger-${workout.id}`);
   };
 
   const replaceAll = (version, message) => {
@@ -77,6 +80,7 @@ export function editPage(root, workoutId) {
     const find = () => focus && body.querySelector(`[data-at="${focus}"]`);
     const before = find()?.getBoundingClientRect().top;
     fill();
+    if (workout.id) showAddress();
     const el = find();
     if (!el) return;
     el.focus({ preventScroll: true });
@@ -159,9 +163,6 @@ export function editPage(root, workoutId) {
   // ---------- Del ----------
 
   const partView = (part, p) => {
-    const hint = h('p', { class: 'ed-hint' });
-    const check = () => { hint.textContent = timerMismatch(part, roundsOf(part)); hint.hidden = !hint.textContent; };
-    check();
     const add = async () => {
       const id = await pickExercise({ title: 'Legg til øvelse', exclude: taken() });
       if (!id) return;
@@ -181,10 +182,11 @@ export function editPage(root, workoutId) {
     return h('section', { class: 'ed-part' },
       h('div', { class: 'ed-part-head' },
         h('h2', {}, part.title),
-        h('button', { type: 'button', class: 'ed-quiet', 'data-at': `part-${p}`, 'aria-label': `Endre delen ${part.title}`, onclick: () => editPart(part) }, 'Endre del')),
+        (workout.parts.length > 1 || about) && h('button', {
+          type: 'button', class: 'ed-quiet', 'data-at': `part-${p}`, 'aria-label': `Oppsett for ${part.title}`, onclick: () => editPart(part),
+        }, 'Oppsett')),
       about && h('p', { class: 'ed-about' }, about),
       part.rounds && roundsOf(part) > 0 && counter('Runder', roundsOf(part), (n, at) => { setRounds(part, n); save(); redraw(at); }, p),
-      hint,
       h('ul', { class: 'ed-list' }, part.items.map((_, i) => itemView(part, p, i))),
       h('button', { type: 'button', class: taken().length ? 'ed-quiet ed-add' : 'btn btn-block btn-outline', onclick: add }, icon('plus'), 'Legg til øvelse'));
   };
@@ -200,7 +202,7 @@ export function editPage(root, workoutId) {
     const explain = () => { kind.textContent = part.rounds ? 'Øvelsene gjøres etter hverandre, runde for runde, med samme vekt i alle rundene.' : 'Alle settene på én øvelse før du går videre til neste.'; };
     explain();
     const choice = await sheet({
-      title: 'Endre del',
+      title: `Oppsett for ${title}`,
       body: h('div', { class: 'ed-sheet' },
         textField('Navn', title, 'Navn på delen', (v) => { part.title = v || title; save(); }),
         h('div', {},
@@ -236,7 +238,7 @@ export function editPage(root, workoutId) {
 
   const addPart = async () => {
     const rounds = await sheet({
-      title: 'Legg til del',
+      title: 'Ny del',
       body: 'I en sirkel gjør du øvelsene etter hverandre, runde for runde. I en vanlig del gjør du ferdig én øvelse om gangen.',
       actions: [{ label: 'Vanlig del', value: 'no' }, { label: 'Sirkel', value: 'yes' }, { label: 'Avbryt', kind: 'plain' }],
     });
@@ -270,7 +272,7 @@ export function editPage(root, workoutId) {
     const before = getWorkouts();
     setWorkouts(before.filter((w) => w.id !== workout.id));
     deleted = true;
-    location.replace('#ny');
+    if (cameFrom === '#ny') history.back(); else location.replace('#ny');
     toast(`${name} er slettet`, { label: 'Angre', onclick: () => setWorkouts(before) });
   };
 
@@ -285,11 +287,11 @@ export function editPage(root, workoutId) {
     const optional = (key) => (v) => { if (v) workout[key] = v; else delete workout[key]; save(); };
     const gone = workoutId === 'ny' && !workout.id ? WORKOUTS.filter((w) => !getWorkouts().some((x) => x.id === w.id)) : [];
     body.replaceChildren(
-      h('p', { class: 'ed-kicker' }, original ? 'Endre økt' : 'Ny fast økt'),
+      h('p', { class: 'ed-kicker' }, original ? 'Endre fast økt' : 'Ny fast økt'),
       name,
-      getDraft(workout.id) ? h('p', { class: 'ed-hint' }, 'Du har begynt på denne økta. Det du endrer her, gjelder fra neste gang.') : '',
+      original ? h('p', { class: 'ed-hint' }, getDraft(workout.id) ? 'Du har begynt på denne økta. Det du endrer her, gjelder fra neste gang.' : 'Det du endrer her, gjelder hver gang du velger økta.') : '',
       ...workout.parts.map(partView),
-      h('button', { type: 'button', class: 'ed-quiet ed-add-part', hidden: !taken().length && workout.parts.length === 1, onclick: addPart }, icon('plus'), 'Legg til del'),
+      h('button', { type: 'button', class: 'ed-quiet ed-add-part', hidden: !taken().length && workout.parts.length === 1, onclick: addPart }, icon('plus'), 'Ny del eller sirkel'),
       h('section', { class: 'ed-part' },
         h('div', { class: 'ed-part-head' }, h('h2', {}, 'Om økta')),
         textField('Beskrivelse', workout.title, 'F.eks. bein og rygg', (v) => { workout.title = v; save(); }),
@@ -325,15 +327,6 @@ export function editPage(root, workoutId) {
 
 /** En ny intervalløvelse trenger et program å kjøre. */
 const intervalsFor = (id) => (getExercise(id).type === 'interval' ? { timerId: getTimers()[0]?.id ?? 'plan' } : {});
-
-/** Timeren har sine egne antall. Si fra når de ikke lenger stemmer med delen den hører til. */
-function timerMismatch(part, rounds) {
-  const timer = part.timerId && getTimer(part.timerId);
-  if (!timer || !part.items.length) return '';
-  const sets = timer.cycles[0].sets;
-  if (sets === part.items.length && timer.cycles.length === rounds) return '';
-  return `Timeren er satt opp for ${sets} øvelser og ${timer.cycles.length} runder. Endre den under Intervaller hvis den skal følge med.`;
-}
 
 // ---------- Felter ----------
 

@@ -47,6 +47,7 @@
 .timer-bar .icon-btn { width: 48px; height: 48px; }
 .ready-head { margin-bottom: 24px; }
 .ready-total { margin-top: 8px; font-size: 4rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
+.ready-note { margin-top: 10px; color: var(--ink-2); }
 .ready-head + .timeline { height: 56px; }
 
 /* På små telefoner skal påminnelsen om lydløs synes uten å rulle. */

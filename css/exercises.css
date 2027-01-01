@@ -45,6 +45,7 @@
 /* ---------- Alternativer ---------- */
 
 .ex-alternatives ul { margin-top: 16px; border-top: 1px solid var(--line); }
+.ex-alternatives .ex-back { margin: 0 0 20px; }
 .ex-alternatives .btn { margin-top: 20px; }
 
 /* ---------- Slik gjør du ---------- */

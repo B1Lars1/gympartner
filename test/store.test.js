@@ -200,6 +200,17 @@ test('endringer i økta hun holder på med, rører ikke malen før hun ber om de
   assert.equal(s.differsFromWorkout(s.buildDraft('okt1')), false);
 });
 
+test('endrer hun malen mens økta pågår, blir den ikke overskrevet', async () => {
+  const s = await freshStore('samtidig');
+  const draft = s.buildDraft('okt1');
+  draft.entries.find((e) => e.exerciseId === 'kneboy').sets.pop();
+  assert.equal(s.differsFromWorkout(draft), true);
+  const workout = s.getWorkout('okt1');
+  workout.parts[0].items.push(s.defaultItem('beinspark'));
+  s.saveWorkout(workout);
+  assert.equal(s.differsFromWorkout(draft), false);
+});
+
 test('i en sirkel gjelder samme vekt i alle rundene', async () => {
   const s = await freshStore('sirkel');
   const draft = s.buildDraft('okt2');
@@ -237,8 +248,8 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
         { exerciseId: 'bicepscurl', sets: [set(8, 10, true), set(6, 10, false), set(6, 10, false)] },
       ] },
     },
-    timers: null,
-    settings: { sound: 'mix', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null },
+    timers: [5, 8].map((sets) => ({ id: 'mandag', name: `Mandag ${sets}`, warmup: 0, rest: 0, cooldown: 0, cycles: [{ sets, high: 60, low: 60 }] })),
+    settings: { sound: 'always', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null },
   };
   const s = await freshStore('v1', JSON.stringify(old));
   const session = s.getSession('a');
@@ -250,6 +261,7 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
   assert.equal(entryIn(draft, 'intervaller'), undefined);
   assert.deepEqual(entryIn(s.getDraft('okt2'), 'bicepscurl').sets.map((x) => [x.kg, x.done]), [[8, true], [8, false], [8, false]]);
   assert.deepEqual(s.getSettings(), { sound: 'mix', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null });
+  assert.deepEqual(s.getTimers().map((t) => t.name), ['Mandag 8'], 'bare den hun har endret selv');
   assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
   s.setSettings({});
   assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 2);

@@ -1,9 +1,10 @@
 // Intervaller: liste, klarskjerm, økta som kjører, og oppsummering.
 
 import { PRESETS, totalSec } from '../data/presets.js';
+import { planTimerId } from '../data/program.js';
 import {
-  addIntervalSession, currentDraft, deleteTimer, getDraft, getExercise, getSettings, getTimer, getTimers, getWorkout, getWorkouts,
-  lastSaveOk, markDraftDone, saveTimer, setSettings,
+  addIntervalSession, currentDraft, deleteTimer, getDraft, getDrafts, getExercise, getSettings, getTimer, getTimers, getWorkout, getWorkouts,
+  lastSaveOk, markDraftDone, planWeek, saveTimer, setSettings,
 } from '../store.js';
 import { playDemo } from '../timer/audio.js';
 import { copyTimer, editorView, openEditor, timeline } from '../timer/editor.js';
@@ -25,8 +26,16 @@ export function timerPage(root, param) {
   const timer = getTimer(id);
   if (!timer) { location.replace('#timer'); return undefined; }
   if (extra === 'rediger') return editorView(root, timer);
-  const draft = extra && (getDraft(extra) || getWorkout(extra)) ? currentDraft(extra) : null;
-  return readyView(root, timer, draft);
+  if (extra && (getDraft(extra) || getWorkout(extra))) return readyView(root, timer, currentDraft(extra));
+  return readyView(root, timer, startedToday(timer), true);
+}
+
+/** Økta hun holder på med i dag, hvis timeren hører til noe i den hun ikke har gjort. Ellers ville det blitt ført to ganger. */
+function startedToday(timer) {
+  const tied = (id) => id === timer.id || (id === 'plan' && planTimerId(planWeek()) === timer.id);
+  const left = (e) => e.sets.some((s) => !s.done && !s.skip);
+  return getDrafts().find((d) => new Date(d.startedAt).toDateString() === new Date().toDateString()
+    && d.entries.some((e) => left(e) && (tied(e.timerId) || tied(d.parts[e.part].timerId))));
 }
 
 // ---------- Liste ----------
@@ -60,17 +69,25 @@ function listView(root) {
 
 // ---------- Klar til start ----------
 
-/** draft er økta timeren åpnes fra. Går timeren gjennom en del av den, følger rundene øvelsene som er der nå. */
-function readyView(root, preset, draft) {
+/**
+ * draft er økta det skal hukes av i. Går timeren gjennom en del av den, følger rundene øvelsene som er der nå.
+ * fromList: hun kom fra Intervaller, ikke fra økta.
+ */
+function readyView(root, preset, draft, fromList) {
   const fitted = draft && timerForDraft(preset, draft, getExercise);
   const timer = fitted?.timer ?? preset;
+  const notes = [
+    timer.skipped > 0 && `Du fortsetter med ${roundsLeft(timer)}.`,
+    fromList && draft && `Hukes av i ${draft.name}.`,
+  ].filter(Boolean);
   root.append(
     h('div', { class: 'timer-bar' },
-      h('a', { class: 'timer-back', href: draft ? `#okt-${draft.workoutId}` : '#timer' }, icon('back'), draft ? draft.name : 'Intervaller'),
+      h('a', { class: 'timer-back', href: fromList ? '#timer' : `#okt-${draft.workoutId}` }, icon('back'), fromList ? 'Intervaller' : draft.name),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Flere valg', onclick: () => moreSheet(preset) }, icon('more'))),
     h('header', { class: 'page-head ready-head' },
       h('h1', {}, timer.name),
-      h('p', { class: 'ready-total num' }, clock(totalSec(timer)))),
+      h('p', { class: 'ready-total num' }, clock(totalSec(timer))),
+      notes.length > 0 && h('p', { class: 'ready-note' }, notes.join(' '))),
     timeline(timer),
     soundPicker(),
     h('ul', { class: 'ready-parts' }, parts(timer)),
@@ -91,17 +108,28 @@ function readyView(root, preset, draft) {
   return stopDemo;
 }
 
+/** «runde 2 og 3» */
+function roundsLeft({ skipped, cycles }) {
+  const numbers = cycles.map((_, i) => i + 1 + skipped);
+  const last = numbers.pop();
+  return `runde ${numbers.length ? `${numbers.join(', ')} og ${last}` : last}`;
+}
+
 function parts(timer) {
   const w = wordsFor(timer);
   const row = (kind, name, text, sec) => sec > 0 && h('li', { 'data-kind': kind },
     h('span', { class: 'part-name' }, name),
     h('span', { class: 'part-sec num' }, clock(sec)),
     text && h('span', { class: 'part-text' }, text));
+  const { skipped = 0 } = timer;
+  const exercises = ({ high, highs = [high], labels }) => (new Set(highs).size > 1
+    ? labels.map((name, i) => `${name}, ${secText(highs[i])}`).join(' · ')
+    : `${secText(highs[0])} hver: ${labels.filter(Boolean).join(' · ')}`);
   const pace = (c) => `${c.sets} × ${secText(c.high)} hardt${c.low ? `, ${secText(c.low)} rolig` : ''}`;
   return [
     row('warmup', 'Oppvarming', null, timer.warmup),
-    timer.cycles.map((c, i) => row('high', timer.cycles.length > 1 ? `${w.series} ${i + 1}` : 'Intervaller',
-      c.labels ? `${secText(c.high)} hver: ${c.labels.filter(Boolean).join(', ')}` : pace(c), c.sets * (c.high + c.low))),
+    timer.cycles.map((c, i) => row('high', timer.cycles.length > 1 || skipped ? `${w.series} ${i + 1 + skipped}` : 'Intervaller',
+      c.labels ? exercises(c) : pace(c), totalSec({ warmup: 0, rest: 0, cooldown: 0, cycles: [c] }))),
     timer.cycles.length > 1 && row('rest', w.between, null, timer.rest),
     row('cooldown', 'Nedtrapping', null, timer.cooldown),
   ];
@@ -193,7 +221,8 @@ async function moreSheet(timer) {
 
 function where(phase, timer) {
   const w = wordsFor(timer);
-  const series = phase.cycle && phase.cycles > 1 && `${w.series} ${phase.cycle} av ${phase.cycles}`;
+  const { skipped = 0 } = timer;
+  const series = phase.cycle && phase.cycles + skipped > 1 && `${w.series} ${phase.cycle + skipped} av ${phase.cycles + skipped}`;
   return [phase.set && `${w.set} ${phase.set} av ${phase.sets}`, phase.set && series].filter(Boolean).join(' · ');
 }
 

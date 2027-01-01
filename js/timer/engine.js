@@ -24,7 +24,8 @@ export function buildPlan(timer) {
 }
 
 /**
- * Timeren til en del av økta (mageøkta), med øvelsene og rundene som er i utkastet nå. Tidene er timerens egne.
+ * Timeren til en del av økta (mageøkta), med øvelsene, rundene og sekundene som er i utkastet nå. Øvelser uten
+ * sekunder bruker timerens egen tid. Runder hun har gjort, hoppes over (timer.skipped), men er alt gjort, er alle med.
  * Returnerer { timer, slots }, der slots[runde][drag] er settet som skal hukes av, eller null når timeren ikke
  * hører til en del med øvelser.
  */
@@ -32,24 +33,21 @@ export function timerForDraft(timer, draft, getExercise) {
   const part = draft.parts.findIndex((p) => p.timerId === timer.id);
   const entries = draft.entries.filter((e) => e.part === part);
   // Ei runde er settene som skal gjøres. Byttes en øvelse underveis, står hver av de to over den andres runder (skip).
-  const rounds = Array.from({ length: Math.max(0, ...entries.map((e) => e.sets.length)) }, (_, set) => entries
+  const all = Array.from({ length: Math.max(0, ...entries.map((e) => e.sets.length)) }, (_, set) => entries
     .filter((e) => e.sets[set] && !e.sets[set].skip)
-    .map(({ exerciseId, sets }) => ({ exerciseId, set, sec: sets[set].sec }))).filter((round) => round.length);
-  if (!rounds.length) return null;
-  const label = ({ exerciseId }) => {
-    const { name, each } = getExercise(exerciseId);
-    return each ? `${name}, bytt ${each} halvveis` : name;
-  };
-  return {
-    timer: {
-      ...timer,
-      cycles: rounds.map((list, i) => {
-        const { high, low } = timer.cycles[i] ?? timer.cycles.at(-1);
-        return { sets: list.length, high, low, labels: list.map(label) };
-      }),
-    },
-    slots: rounds,
-  };
+    .map((e) => ({ ...getExercise(e.exerciseId), exerciseId: e.exerciseId, set, ...e.sets[set] }))).filter((round) => round.length);
+  if (!all.length) return null;
+  const skipped = Math.max(0, all.findIndex((round) => round.some((x) => !x.done)));
+  const rounds = all.slice(skipped).map((round, i) => {
+    const { high, low } = timer.cycles[i + skipped] ?? timer.cycles.at(-1);
+    const sides = (x) => (x.each ? 2 : 1);
+    const highs = round.map((x) => (x.type === 'time' && x.sec ? x.sec * sides(x) : high));
+    return {
+      cycle: { sets: round.length, high, low, highs, labels: round.map((x) => (x.each ? `${x.name}, bytt ${x.each} halvveis` : x.name)) },
+      slots: round.map((x, k) => ({ exerciseId: x.exerciseId, set: x.set, sec: x.type === 'time' ? Math.round(highs[k] / sides(x)) : null })),
+    };
+  });
+  return { timer: { ...timer, skipped, cycles: rounds.map((r) => r.cycle) }, slots: rounds.map((r) => r.slots) };
 }
 
 /** Hvor i økta er vi? `count` og `left` er hele sekunder til visning. */

@@ -78,11 +78,14 @@ function fromV1(raw) {
     draft.entries.push(...extra.map((e) => ({ ...e, part: 0 })));
     drafts[old.workoutId] = evenRounds({ ...draft, startedAt: old.startedAt, note: old.note });
   }
-  const { sound, ...settings } = raw.settings ?? {};
+  // Mandagsintervallene fulgte med appen, men har hun gjort dem til sine egne, skal de være der.
+  const unused = JSON.stringify([0, 0, 0, [[5, 60, 60]]]);
+  const plan = (t) => JSON.stringify([t.warmup, t.rest, t.cooldown, t.cycles.map((c) => [c.sets, c.high, c.low])]);
   return {
     ...raw, version: VERSION, sessions, drafts,
-    timers: raw.timers?.filter((t) => t.id !== 'mandag') ?? null,
-    settings: { ...settings, sound: sound === 'always' ? 'always' : 'mix' },
+    timers: raw.timers?.filter((t) => t.id !== 'mandag' || plan(t) !== unused) ?? null,
+    // Lydvalget sto på «Uten musikk» uten at hun hadde valgt det, og ville ha stanset musikken hennes.
+    settings: { ...raw.settings, sound: 'mix' },
   };
 }
 
@@ -170,11 +173,15 @@ export function workoutFrom(draft) {
   return tidy({ id, name, title, day, footnote, parts: draft.parts.map((p, i) => ({ ...p, items: items(i) })) });
 }
 
-/** Har hun lagt til, fjernet, byttet eller flyttet øvelser eller sett i forhold til malen? */
+const shapeOf = (w) => JSON.stringify(tidy(w).parts.map((p) => [p.title, p.items.map((x) => [x.exerciseId, x.sets, x.timerId])]));
+
+/**
+ * Har hun lagt til, fjernet, byttet eller flyttet øvelser eller sett i forhold til malen?
+ * Nei hvis hun har endret selve malen siden hun begynte: da ville utkastet ha overskrevet de endringene.
+ */
 export function differsFromWorkout(draft) {
   const workout = getWorkout(draft.workoutId);
-  const shape = (w) => JSON.stringify(w.parts.map((p) => [p.title, p.items.map((x) => [x.exerciseId, x.sets, x.timerId])]));
-  return Boolean(workout) && shape(workoutFrom(draft)) !== shape(tidy(workout));
+  return Boolean(workout) && (draft.base ?? shapeOf(workout)) === shapeOf(workout) && shapeOf(workoutFrom(draft)) !== shapeOf(workout);
 }
 
 /** Uten undefined-felter. */
@@ -242,7 +249,7 @@ export const buildDraft = (workoutId) => draftOf(getWorkout(workoutId), state.se
 function draftOf({ id: workoutId, parts, ...workout }, sessions, id) {
   const entries = parts.flatMap(({ items }, part) => items.map((item) => entryOf(item, part, sessions, workoutId)));
   return evenRounds(tidy({
-    ...workout, id, workoutId, startedAt: new Date().toISOString(), note: '',
+    ...workout, id, workoutId, base: shapeOf({ parts }), startedAt: new Date().toISOString(), note: '',
     parts: parts.map(({ items, ...part }) => part), entries,
   }));
 }
@@ -347,6 +354,7 @@ export function markDraftDone(workoutId, id, marks) {
     }
     if (!entry?.sets[set]) continue; // timeren har flere runder enn økta
     entry.sets[set].done = true;
+    if (sec != null) entry.sets[set].sec = sec;
     if (timerName) entry.timerName = timerName;
     count++;
   }

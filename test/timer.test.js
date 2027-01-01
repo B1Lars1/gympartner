@@ -248,21 +248,21 @@ test('med musikk: signalene ligger på lydklokka, og rettes inn igjen etter paus
 });
 
 test('timeren følger øvelsene og rundene som er i økta nå', () => {
-  const names = { a: { name: 'Dead bug' }, b: { name: 'Sideplanke på kne', each: 'side' }, c: { name: 'Utfall', each: 'bein' } };
+  const names = { a: { name: 'Dead bug', type: 'time' }, b: { name: 'Sideplanke på kne', type: 'time', each: 'side' }, c: { name: 'Utfall', type: 'optional', each: 'bein' } };
   const sets = (n, sec) => Array.from({ length: n }, () => ({ kg: null, reps: null, sec, done: false }));
   const draft = {
     parts: [{ title: 'Styrke' }, { title: 'Mageøkt', rounds: true, timerId: 'mage' }],
     entries: [
       { exerciseId: 'x', part: 0, sets: sets(3, null) },
-      { exerciseId: 'a', part: 1, sets: sets(3, 40) }, { exerciseId: 'b', part: 1, sets: sets(3, 20) }, { exerciseId: 'c', part: 1, sets: sets(3, null) },
+      { exerciseId: 'a', part: 1, sets: sets(3, 60) }, { exerciseId: 'b', part: 1, sets: sets(3, 20) }, { exerciseId: 'c', part: 1, sets: sets(3, null) },
     ],
   };
   const { timer, slots } = timerForDraft(preset('mage'), draft, (id) => names[id]);
   assert.equal(timer.cycles.length, 3);
-  assert.deepEqual(timer.cycles[2], { sets: 3, high: 40, low: 0, labels: ['Dead bug', 'Sideplanke på kne, bytt side halvveis', 'Utfall, bytt bein halvveis'] });
-  assert.deepEqual(slots[1], [{ exerciseId: 'a', set: 1, sec: 40 }, { exerciseId: 'b', set: 1, sec: 20 }, { exerciseId: 'c', set: 1, sec: null }]);
+  assert.deepEqual(timer.cycles[2], { sets: 3, high: 40, low: 0, highs: [60, 40, 40], labels: ['Dead bug', 'Sideplanke på kne, bytt side halvveis', 'Utfall, bytt bein halvveis'] });
+  assert.deepEqual(slots[1], [{ exerciseId: 'a', set: 1, sec: 60 }, { exerciseId: 'b', set: 1, sec: 20 }, { exerciseId: 'c', set: 1, sec: null }]);
   const plan = buildPlan(timer);
-  assert.equal(plan.end, LEAD + 9 * 40 + 2 * 240);
+  assert.equal(plan.end, LEAD + 3 * (60 + 40 + 40) + 2 * 240, 'sekundene i økta gjelder, per side der det er det');
   assert.equal(cueList(plan).filter((c) => c.type === 'switch').length, 6);
 
   // Øvelse a byttes ut med d etter første runde.
@@ -270,11 +270,20 @@ test('timeren følger øvelsene og rundene som er i økta nå', () => {
   swapped.entries[1].sets.forEach((x, i) => { if (i > 0) x.skip = true; });
   swapped.entries.splice(2, 0, { exerciseId: 'd', part: 1, sets: sets(3, 30) });
   swapped.entries[2].sets[0].skip = true;
-  const after = timerForDraft(preset('mage'), swapped, (id) => names[id] ?? { name: 'Planke' });
+  const after = timerForDraft(preset('mage'), swapped, (id) => names[id] ?? { name: 'Planke', type: 'time' });
   assert.deepEqual(after.slots.map((round) => round.map((x) => `${x.exerciseId}${x.set}`).join(' ')), ['a0 b0 c0', 'd1 b1 c1', 'd2 b2 c2']);
   assert.deepEqual(after.timer.cycles.map((c) => c.labels[0]), ['Dead bug', 'Planke', 'Planke']);
 
   assert.equal(timerForDraft(preset('ida'), draft, (id) => names[id]), null, 'hører ikke til en del');
+  // Første runde er gjort: hun fortsetter med de to neste. Er alt gjort, er alle med.
+  const begun = structuredClone(draft);
+  begun.entries.forEach((e) => { e.sets[0].done = true; });
+  const rest = timerForDraft(preset('mage'), begun, (id) => names[id]);
+  assert.equal(rest.timer.skipped, 1);
+  assert.deepEqual(rest.slots.map((round) => round[0].set), [1, 2]);
+  begun.entries.forEach((e) => { e.sets.forEach((x) => { x.done = true; }); });
+  assert.equal(timerForDraft(preset('mage'), begun, (id) => names[id]).slots.length, 3);
+
   const emptied = { ...draft, entries: draft.entries.filter((e) => e.part === 0) };
   assert.equal(timerForDraft(preset('mage'), emptied, (id) => names[id]), null);
 });

@@ -95,7 +95,6 @@
 .ed-part-head h2 { min-width: 0; padding-block: 8px; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
 .ed-part-head .ed-quiet { flex: none; color: var(--ink-2); }
 .ed-about { margin-bottom: 8px; color: var(--ink-2); font-size: .9375rem; }
-.ed-part > .ed-hint { margin: 4px 0 14px; }
 .ed-list { border-top: 1px solid var(--line); }
 .ed-list:empty { display: none; }
 

@@ -24,18 +24,14 @@ export function weeklyCounts(sessions, now = new Date(), n = 12) {
 }
 
 export function countSummary(sessions, now = new Date()) {
-  const weeks = new Set(sessions.map((s) => weekKey(s.startedAt)));
+  const weeks = new Map();
   let month = 0;
   for (const s of sessions) {
     const d = new Date(s.startedAt);
+    weeks.set(weekKey(d), (weeks.get(weekKey(d)) ?? 0) + 1);
     if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) month += 1;
   }
-  // Ei uke uten økt ennå bryter ikke rekka før den er over.
-  let monday = mondayOf(now);
-  if (!weeks.has(monday.getTime())) monday = addDays(monday, -7);
-  let streak = 0;
-  for (; weeks.has(monday.getTime()); monday = addDays(monday, -7)) streak += 1;
-  return { total: sessions.length, month, streak };
+  return { total: sessions.length, month, reached: [...weeks.values()].filter((n) => n >= PER_WEEK).length };
 }
 
 /** Øktmalen heter det den heter nå. Er den slettet, gjelder navnet fra sist hun tok økta. sessions: nyeste først. */
@@ -364,7 +360,7 @@ function countSection(observer, sessions) {
       h('dl', { class: 'facts' },
         fact(c.total, 'Økter i alt'),
         fact(c.month, `I ${monthLong.format(new Date())}`),
-        fact(c.streak, c.streak === 1 ? 'Uke på rad' : 'Uker på rad')),
+        fact(c.reached, c.reached === 1 ? 'Uke i mål' : 'Uker i mål')),
       kinds.length > 1 && h('dl', { class: 'kinds' },
         kinds.map(({ name, count }) => h('div', {}, h('dt', {}, name), h('dd', { class: 'num' }, num(count)))))),
   ];
