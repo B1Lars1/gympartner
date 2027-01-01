@@ -18,6 +18,7 @@ const FILES = [
   'js/figures.js',
   'js/exercise-sheets.js',
   'js/week.js',
+  'js/confetti.js',
   'js/data/exercises.js',
   'js/data/howto.js',
   'js/data/program.js',

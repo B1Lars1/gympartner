@@ -1,13 +1,15 @@
-// Intervaller: liste, klarskjerm, økta som kjører, og oppsummering.
+// Intervaller: listen som ligger i Økt 3, klarskjerm, økta som kjører, og oppsummering.
+//
+// Timeren åpnes alltid fra en treningsøkt, og alle veier ut fører tilbake dit:
+//   #timer-<timerId>~<workoutId>  #timer-<timerId>~<workoutId>~rediger  #timer-ny~<workoutId>
 
 import { PRESETS, totalSec } from '../data/presets.js';
-import { planTimerId } from '../data/program.js';
 import {
-  addIntervalSession, currentDraft, deleteTimer, getDraft, getDrafts, getExercise, getSettings, getTimer, getTimers, getWorkout, getWorkouts,
-  lastSaveOk, markDraftDone, planWeek, saveTimer, setSettings,
+  addIntervalSession, currentDraft, deleteTimer, getDraft, getExercise, getSettings, getTimer, getTimers, getWorkout, getWorkouts,
+  lastSaveOk, markDraftDone, saveTimer, setSettings,
 } from '../store.js';
 import { playDemo } from '../timer/audio.js';
-import { copyTimer, editorView, openEditor, timeline } from '../timer/editor.js';
+import { copyTimer, editorView, openEditor, pauseRows, timeline } from '../timer/editor.js';
 import { cueList, describe, phaseName, run, secText, timerForDraft, wordsFor } from '../timer/engine.js';
 import { clock, h, icon, sheet, toast } from '../ui.js';
 
@@ -17,86 +19,108 @@ function go(hash) {
   else location.hash = hash;
 }
 
+const workoutHash = (workoutId) => (workoutId ? `#okt-${workoutId}` : '#ny');
+const timerHash = (timerId, workoutId) => `#timer-${[timerId, workoutId].filter(Boolean).join('~')}`;
+
+/** Økta en timer hører til når lenken ikke sier det: den med en del som bruker den, ellers den med intervallene. */
+function homeOf(timerId) {
+  const workouts = getWorkouts();
+  const having = (fits) => workouts.find((w) => w.parts.some(fits))?.id;
+  return having((p) => p.timerId && p.timerId === timerId)
+    ?? having((p) => p.plan)
+    ?? having((p) => p.items.some((x) => getExercise(x.exerciseId).type === 'interval'));
+}
+
 export function timerPage(root, param) {
   if (run.active) return runView(root);
   if (run.status === 'finished') return finishView(root);
-  if (!param) return listView(root);
-  const [id, extra] = param.split('~');
-  if (id === 'ny') return editorView(root, null);
-  const timer = getTimer(id);
-  if (!timer) { location.replace('#timer'); return undefined; }
-  if (extra === 'rediger') return editorView(root, timer);
-  if (extra && (getDraft(extra) || getWorkout(extra))) return readyView(root, timer, currentDraft(extra));
-  return readyView(root, timer, startedToday(timer), true);
+  const [id, ...rest] = param?.split('~') ?? [];
+  const edit = rest.at(-1) === 'rediger' && rest.pop();
+  const [workoutId] = rest;
+  const timer = id && getTimer(id);
+  if (!timer && id !== 'ny') { location.replace(workoutHash(workoutId ?? homeOf())); return undefined; }
+  // Gammel lenke, eller økta er slettet: finn fram til en økt som passer.
+  if (!workoutId || !(getDraft(workoutId) || getWorkout(workoutId))) {
+    const home = homeOf(id);
+    if (home) { location.replace(`${timerHash(id, home)}${edit ? '~rediger' : ''}`); return undefined; }
+  }
+  const exit = (timerId) => (timerId ? timerHash(timerId, workoutId) : workoutHash(workoutId));
+  if (id === 'ny') return editorView(root, null, exit);
+  if (edit) return editorView(root, timer, exit);
+  return readyView(root, id, workoutId);
 }
+
+// ---------- Listen i Økt 3 ----------
 
 /**
- * Økta hun holder på med i dag, hvis timeren hører til noe i den hun ikke har gjort. Ellers ville det blitt ført to ganger.
- * Helst økta som har akkurat denne timeren. Ellers teller alle intervaller, også andre enn dem økta foreslår.
+ * Intervallprogrammene hun kan velge mellom, med «Ny intervalløkt». suggested: { timerId, text } merker ett av dem.
+ * Timere som går gjennom øvelsene i en økt (mageøkta), hører til der og er ikke med.
  */
-function startedToday(timer) {
-  const tied = (id) => id === timer.id || (id === 'plan' && planTimerId(planWeek()) === timer.id);
-  const left = (e) => e.sets.some((s) => !s.done && !s.skip);
-  const today = getDrafts().filter((d) => new Date(d.startedAt).toDateString() === new Date().toDateString());
-  const having = (fits) => today.find((d) => d.entries.some((e) => left(e) && fits(e, d)));
-  const isExercises = timer.cycles.some((c) => c.labels); // som mageøkta
-  return having((e, d) => tied(e.timerId) || tied(d.parts[e.part].timerId))
-    ?? (isExercises ? undefined : having((e) => getExercise(e.exerciseId).type === 'interval'));
-}
-
-// ---------- Liste ----------
-
-function listView(root) {
-  const fromWorkouts = new Set(getWorkouts().flatMap((w) => w.parts.flatMap((p) => [p, ...p.items])).map((x) => x.timerId));
-  const timers = getTimers();
-  const own = timers.filter((t) => !fromWorkouts.has(t.id));
-  const workout = timers.filter((t) => fromWorkouts.has(t.id));
-  const missing = PRESETS.filter((p) => !timers.some((t) => t.id === p.id));
-  const row = (t) => h('li', {}, h('a', { class: 'timer-row', href: `#timer-${t.id}` },
+export function intervalList({ workoutId, suggested }) {
+  const exercises = new Set(['mage', ...getWorkouts().flatMap((w) => w.parts.map((p) => p.timerId))]);
+  const timers = getTimers().filter((t) => !exercises.has(t.id));
+  const missing = PRESETS.filter((p) => !exercises.has(p.id) && !timers.some((t) => t.id === p.id));
+  const row = (t) => h('li', {}, h('a', { class: 'timer-row', href: timerHash(t.id, workoutId) },
+    suggested?.timerId === t.id && h('span', { class: 'timer-row-mark' }, suggested.text),
     h('span', { class: 'timer-row-name' }, t.name),
     h('span', { class: 'timer-row-total num' }, clock(totalSec(t))),
     h('span', { class: 'timer-row-text' }, describe(t)),
     timeline(t)));
-
-  root.append(...[
-    h('header', { class: 'page-head' }, h('h1', {}, 'Intervaller')),
-    own.length > 0 && h('ul', { class: 'timer-list' }, own.map(row)),
-    h('button', { type: 'button', class: 'btn btn-block timer-new', onclick: () => openEditor('ny') }, icon('plus'), 'Ny intervalløkt'),
-    workout.length > 0 && h('section', { class: 'section' },
-      h('div', { class: 'section-head' }, h('h2', {}, 'Fra treningsøktene')),
-      h('ul', { class: 'timer-list' }, workout.map(row))),
+  const list = h('div', { class: 'timers' },
+    timers.length > 0 && h('ul', { class: 'timer-list' }, timers.map(row)),
+    h('button', { type: 'button', class: 'btn btn-block timer-new', onclick: () => openEditor(timerHash('ny', workoutId)) }, icon('plus'), 'Ny intervalløkt'),
     missing.length > 0 && h('button', {
       type: 'button',
       class: 'btn btn-plain btn-block timer-restore',
-      onclick: () => { missing.forEach(saveTimer); go('#timer'); },
-    }, 'Hent tilbake slettede standardøkter'),
-  ].filter(Boolean));
+      onclick: () => { missing.forEach(saveTimer); list.replaceWith(intervalList({ workoutId, suggested })); },
+    }, 'Hent tilbake slettede standardøkter'));
+  return list;
 }
+
+/** Ark der hun endrer pausene i en timer som går gjennom øvelser. Resolver når det lukkes. */
+export const pauseSheet = (timerId) => sheet({
+  title: 'Pauser',
+  body: h('div', { class: 'pauses' }, pauseRows(timerId)),
+  actions: [{ label: 'Ferdig', kind: 'primary' }],
+});
 
 // ---------- Klar til start ----------
 
 /**
- * draft er økta det skal hukes av i. Går timeren gjennom en del av den, følger rundene øvelsene som er der nå.
- * fromList: hun kom fra Intervaller, ikke fra økta.
+ * Går timeren gjennom en del av økta, følger rundene øvelsene som er i utkastet nå, og pausene kan endres her.
+ * Finnes det ingen økt den kan hukes av i, er workoutId tom.
  */
-function readyView(root, preset, draft, fromList) {
-  const fitted = draft && timerForDraft(preset, draft, getExercise);
-  const timer = fitted?.timer ?? preset;
-  const notes = [
-    timer.skipped > 0 && `Du fortsetter med ${roundsLeft(timer)}.`,
-    fromList && draft && `Hukes av i ${draft.name}.`,
-  ].filter(Boolean);
+function readyView(root, timerId, workoutId) {
+  const draft = workoutId ? currentDraft(workoutId) : null;
+  const total = h('p', { class: 'ready-total num' });
+  const line = h('div', { class: 'ready-line' });
+  const list = h('ul', { class: 'ready-parts' });
+  let preset, fitted, timer;
+  const show = () => {
+    preset = getTimer(timerId);
+    fitted = draft && timerForDraft(preset, draft, getExercise);
+    timer = fitted?.timer ?? preset;
+    total.textContent = clock(totalSec(timer));
+    line.replaceChildren(timeline(timer));
+    list.replaceChildren(...parts(timer, !fitted));
+  };
+  show();
+  const between = { exercises: timer.cycles.some((c) => c.sets > 1), rounds: timer.cycles.length > 1 };
+
   root.append(
     h('div', { class: 'timer-bar' },
-      h('a', { class: 'timer-back', href: fromList ? '#timer' : `#okt-${draft.workoutId}` }, icon('back'), fromList ? 'Intervaller' : draft.name),
-      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Flere valg', onclick: () => moreSheet(preset) }, icon('more'))),
+      h('a', { class: 'timer-back', href: workoutHash(workoutId) }, icon('back'), draft?.name ?? 'Velg økt'),
+      fitted
+        ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Rediger ${preset.name}`, onclick: () => openEditor(`${timerHash(timerId, workoutId)}~rediger`) }, icon('edit'))
+        : h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Flere valg', onclick: () => moreSheet(preset, workoutId) }, icon('more'))),
     h('header', { class: 'page-head ready-head' },
       h('h1', {}, timer.name),
-      h('p', { class: 'ready-total num' }, clock(totalSec(timer))),
-      notes.length > 0 && h('p', { class: 'ready-note' }, notes.join(' '))),
-    timeline(timer),
+      total,
+      timer.skipped > 0 && h('p', { class: 'ready-note' }, `Du fortsetter med ${roundsLeft(timer)}.`)),
+    line,
+    ...(fitted ? [h('section', { class: 'pauses', 'aria-label': 'Pauser' }, pauseRows(timerId, { ...between, onchange: show }))] : []),
     soundPicker(),
-    h('ul', { class: 'ready-parts' }, parts(timer)),
+    list,
     h('div', { class: 'ready-start' }, h('button', {
       type: 'button',
       class: 'btn btn-primary btn-block',
@@ -104,8 +128,8 @@ function readyView(root, preset, draft, fromList) {
         stopDemo();
         document.querySelector('.toast')?.remove();
         registered = null;
-        link = draft && { workoutId: draft.workoutId, draftId: draft.id, name: draft.name, ...linkedSets(draft, fitted) };
-        run.start(timer, { sound: getSettings().sound });
+        link = draft && { workoutId, draftId: draft.id, name: draft.name, ...linkedSets(draft, fitted, timer) };
+        run.start(timer, { sound: soundMode() });
         if (run.sound === 'mix') hintFor(10, 'Hørte du signalet? Hvis ikke: skru av lydløs.');
         go(location.hash);
       },
@@ -121,7 +145,8 @@ function roundsLeft({ skipped, cycles }) {
   return `runde ${numbers.length ? `${numbers.join(', ')} og ${last}` : last}`;
 }
 
-function parts(timer) {
+/** Hva timeren består av. Pausen mellom rundene er med når den ikke har sin egen rad. */
+function parts(timer, withRest) {
   const w = wordsFor(timer);
   const row = (kind, name, text, sec) => sec > 0 && h('li', { 'data-kind': kind },
     h('span', { class: 'part-name' }, name),
@@ -136,9 +161,9 @@ function parts(timer) {
     row('warmup', 'Oppvarming', null, timer.warmup),
     timer.cycles.map((c, i) => row('high', timer.cycles.length > 1 || skipped ? `${w.series} ${i + 1 + skipped}` : 'Intervaller',
       c.labels ? exercises(c) : pace(c), totalSec({ warmup: 0, rest: 0, cooldown: 0, cycles: [c] }))),
-    timer.cycles.length > 1 && row('rest', w.between, null, timer.rest),
+    withRest && timer.cycles.length > 1 && row('rest', w.between, null, timer.rest),
     row('cooldown', 'Nedtrapping', null, timer.cooldown),
-  ];
+  ].flat().filter(Boolean);
 }
 
 let endDemo = null;
@@ -157,6 +182,7 @@ const SOUNDS = {
     tested: ['Hører du ingenting?', 'Skru opp volumet på telefonen.'],
   },
 };
+const soundMode = () => (getSettings().sound === 'always' ? 'always' : 'mix');
 const LIMITED = ['Lyden er begrenset', 'Akkurat nå virker den bare med skjermen på. Lukk appen helt og prøv igjen.'];
 
 function soundPicker() {
@@ -172,7 +198,7 @@ function soundPicker() {
   const label = () => { test.replaceChildren(icon(endDemo ? 'pause' : 'sound'), endDemo ? 'Stopp' : 'Test lyd'); };
   test.addEventListener('click', () => {
     if (endDemo) { stopDemo(); return; }
-    const { sound } = getSettings();
+    const sound = soundMode();
     remind(SOUNDS[sound].tested);
     endDemo = playDemo(sound, {
       onend: () => { endDemo = null; label(); },
@@ -191,14 +217,14 @@ function soundPicker() {
     remind(SOUNDS[id].remind);
   };
   label();
-  show(getSettings().sound);
+  show(soundMode());
   return h('section', { class: 'sound' },
     h('div', { class: 'sound-head' }, h('h2', {}, 'Lyd'), test),
     h('div', { class: 'segmented', role: 'group', 'aria-label': 'Lyd' }, buttons),
     text, reminder);
 }
 
-async function moreSheet(timer) {
+async function moreSheet(timer, workoutId) {
   const choice = await sheet({
     title: timer.name,
     actions: [
@@ -207,17 +233,17 @@ async function moreSheet(timer) {
       { label: 'Slett', value: 'delete', kind: 'danger' },
     ],
   });
-  if (choice === 'edit') openEditor(`${timer.id}~rediger`);
-  if (choice === 'copy') copyTimer(timer);
+  if (choice === 'edit') openEditor(`${timerHash(timer.id, workoutId)}~rediger`);
+  if (choice === 'copy') copyTimer(timer, timerHash('ny', workoutId));
   if (choice === 'delete') {
     const before = getTimers();
     deleteTimer(timer.id);
-    go('#timer');
+    go(workoutHash(workoutId));
     toast(`${timer.name} er slettet`, {
       label: 'Angre',
       onclick: () => {
         before.forEach((t) => { deleteTimer(t.id); saveTimer(t); }); // samme rekkefølge som før
-        go('#timer');
+        go(workoutHash(workoutId));
       },
     });
   }
@@ -273,8 +299,11 @@ function runView(root) {
     screen.classList.toggle('is-paused', paused);
     el.name.textContent = phaseName(phase);
     el.name.classList.toggle('is-long', phaseName(phase).length > 14);
-    el.where.textContent = where(phase, timer);
-    el.next.textContent = pauseText() ?? (following ? `Neste: ${phaseName(following)}, ${secText(following.sec)}` : 'Siste del');
+    const next = following ? `Neste: ${phaseName(following)}, ${secText(following.sec)}` : 'Siste del';
+    // I pausene mellom øvelser er det viktigste hva hun skal gjøre seg klar til.
+    const resting = following?.label && phase.kind !== 'high';
+    el.where.textContent = resting ? next : where(phase, timer);
+    el.next.textContent = pauseText() ?? (resting ? where(following, timer) : next);
     el.toggle.replaceChildren(icon(paused ? 'play' : 'pause'));
     el.toggle.setAttribute('aria-label', paused ? 'Fortsett' : 'Pause');
     marks.forEach((m, i) => {
@@ -366,9 +395,12 @@ let registered = null; // svaret fra record()
 //   marks: ellers intervalløvelsene i økta
 let link = null;
 
-function linkedSets(draft, fitted) {
+function linkedSets(draft, fitted, { name }) {
   if (fitted) return { slots: fitted.slots };
-  return { marks: draft.entries.filter((e) => getExercise(e.exerciseId).type === 'interval').map(({ exerciseId }) => ({ exerciseId, set: 0 })) };
+  // Har hun alt løpt et annet program i denne økta, skal begge stå der.
+  const names = ({ sets, timerName }) => [...new Set([sets[0].done && timerName, name])].filter(Boolean).join(' og ');
+  return { marks: draft.entries.filter((e) => getExercise(e.exerciseId).type === 'interval')
+    .map((e) => ({ exerciseId: e.exerciseId, set: 0, timerName: names(e) })) };
 }
 
 /** Fører økta i dagboka og returnerer hva som skjedde, som tekst til henne. */
@@ -384,8 +416,7 @@ function record() {
     if (!lastSaveOk()) return failed;
     return count < setsTotal ? `${count} av ${setsTotal} øvelser er huket av i ${link.name}.` : `Huket av i ${link.name}.`;
   }
-  const marks = link?.marks.map((m) => ({ ...m, timerName: timer.name })) ?? [];
-  const inWorkout = markDraftDone(link?.workoutId, link?.draftId, marks);
+  const inWorkout = link && markDraftDone(link.workoutId, link.draftId, link.marks);
   // Har økta ingen intervaller, eller er den forkastet, føres løpeturen for seg selv.
   if (!inWorkout) addIntervalSession({ timerId: timer.id, name: timer.name, sec, startedAt: run.startedAt });
   if (!lastSaveOk()) return failed;
@@ -396,9 +427,8 @@ const register = () => { registered = record(); };
 run.onfinish = () => { if (link?.slots || run.summary().mostlyDone) register(); };
 
 function leave() {
-  const target = link ? `#okt-${link.workoutId}` : '#timer';
   run.clear();
-  go(target);
+  go(workoutHash(link?.workoutId));
 }
 
 function finishView(root) {
@@ -445,11 +475,14 @@ async function keepAwake() {
   }
 }
 
+let holding = false; // har vi knappene på låst skjerm?
 function lockScreen() {
   const media = navigator.mediaSession;
   if (!media) return;
   // Med musikk hører knappene på låst skjerm til musikkappen.
   const on = run.active && run.sound === 'always' && !run.failed;
+  if (!on && !holding) return;
+  holding = on;
   const handlers = { play: () => run.resume(), pause: () => run.pause(), nexttrack: () => run.next(), previoustrack: () => run.prev() };
   for (const [action, fn] of Object.entries(handlers)) media.setActionHandler(action, on ? fn : null);
   media.playbackState = on ? run.status.replace('running', 'playing') : 'none';

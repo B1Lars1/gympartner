@@ -301,7 +301,7 @@ class MixPlayer extends ClockPlayer {
  * lydsporet, har Web Audio overtatt når onfail kalles: fortsatt hørbart på lydløs, men bare med skjermen på.
  */
 export function createPlayer(sound, cues, sec, on) {
-  if (sound === 'mix') return new MixPlayer(cues, on);
+  if (sound !== 'always') return new MixPlayer(cues, on);
   let player = new TrackPlayer(cues, sec, {
     ...on,
     onfail: (at, playing) => {

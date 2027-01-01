@@ -30,11 +30,25 @@ Object.assign(globalThis, {
   AudioContext: FakeContext, OscillatorNode: FakeNode, GainNode: FakeNode, AudioBufferSourceNode: FakeNode,
   AudioBuffer: class { copyToChannel() {} },
 });
+// Hva appen ber telefonen om: «ambient» spiller oppå musikken, alt annet kan stanse den.
+const session = [];
+Object.defineProperty(globalThis, 'navigator', { value: { audioSession: { set type(type) { session.push(type); } } }, configurable: true });
+let track; // det siste lydsporet
+globalThis.Audio = class extends EventTarget {
+  currentTime = 0;
+  paused = true;
+  constructor() { super(); track = this; }
+  play() { this.paused = false; return Promise.resolve(); }
+  pause() { this.paused = true; }
+  removeAttribute() {}
+  load() {}
+};
 const TIMERS = { apis: ['Date', 'setInterval', 'setTimeout'], now: 1e12 };
 const mix = { sound: 'mix' };
 
 const { Run, buildPlan, positionAt, nextStart, prevStart, cueList, describe, phaseName, timerForDraft, LEAD } = await import('../js/timer/engine.js');
-const { RATE, synth, wavParts } = await import('../js/timer/audio.js');
+const { RATE, playDemo, synth, wavParts } = await import('../js/timer/audio.js');
+const atOpen = [...session];
 const { PRESETS } = await import('../js/data/presets.js');
 
 const preset = (id) => PRESETS.find((p) => p.id === id);
@@ -254,6 +268,53 @@ test('med musikk: signalene ligger på lydklokka, og rettes inn igjen etter paus
   run.stop();
   assert.equal(audio.state, 'closed');
   assert.equal(audio.sources.size, 0);
+});
+
+test('med musikk ber appen aldri om noe som kan stanse musikken', (t) => {
+  t.mock.timers.enable(TIMERS);
+  assert.deepEqual(atOpen, ['ambient'], 'fra appen åpnes');
+  const since = (fn) => { session.length = 0; track = null; fn(); return [...new Set(session)]; };
+  const demo = (sound) => () => { playDemo(sound, { onend() {}, onfail() {} }); t.mock.timers.tick(12_000); };
+  const run = new Run();
+  const whole = (sound) => () => { run.start(make(), { sound }); run.pause(); run.resume(); run.next(); t.mock.timers.tick(60_000); run.clear(); };
+
+  for (const go of [demo('mix'), whole('mix')]) {
+    assert.deepEqual(since(go), ['ambient']);
+    assert.equal(track, null, 'ikke noe lydspor');
+    assert.equal(audio.state, 'closed');
+  }
+
+  // Uten musikk stopper den med vilje, men bare så lenge økta eller testen varer.
+  assert.deepEqual(since(() => { run.start(make(), { sound: 'always' }); }), ['playback']);
+  assert.deepEqual(since(() => run.stop()), ['ambient']);
+  assert.ok(track === null && run.status === 'finished');
+  let stop;
+  assert.deepEqual(since(() => { stop = playDemo('always', { onend() {}, onfail() {} }); }), ['playback']);
+  assert.deepEqual(since(stop), ['ambient']);
+  // Nekter telefonen å spille lydsporet, tar Web Audio over, og også den rydder opp.
+  run.clear();
+  run.start(make(), { sound: 'always' });
+  session.length = 0;
+  track.dispatchEvent(new Event('error'));
+  assert.deepEqual([run.failed, session.at(-1)], [true, 'playback']);
+  run.stop();
+  assert.equal(session.at(-1), 'ambient');
+  assert.deepEqual(since(whole('mix')), ['ambient']);
+});
+
+test('ringeklokka klinger ut før neste signal, også i prøven', (t) => {
+  const length = (type) => synth(type, RATE).length / RATE;
+  for (const sec of [6, 7, 10, 60]) {
+    const cues = cueList(buildPlan(make({ warmup: 5, rest: sec, cooldown: sec, cycles: [{ sets: 1, high: 5, low: 0 }, { sets: 1, high: 5, low: 0 }] })));
+    cues.forEach((c, i) => assert.ok(!cues[i + 1] || c.at + length(c.type) <= cues[i + 1].at, `${c.type} ved pause på ${sec} sek`));
+    assert.equal(cues.filter((c) => c.type === 'bell').length, 2);
+  }
+  t.mock.timers.enable(TIMERS);
+  let ended = 0;
+  playDemo('mix', { onend: () => { ended = Date.now() - 1e12; }, onfail() {} });
+  const bell = [...audio.sources].at(-1).at;
+  t.mock.timers.tick(20_000);
+  assert.ok(ended / 1000 > bell + length('bell'), 'prøven varer til klokka har klinget ut');
 });
 
 test('timeren følger øvelsene og rundene som er i økta nå', () => {

@@ -32,6 +32,7 @@
   text-decoration: none;
 }
 .timer-row:active { opacity: .6; }
+.timer-row-mark { flex-basis: 100%; margin-bottom: 4px; color: var(--gold); font-size: .9375rem; font-weight: 500; }
 .timer-row-name { flex: 1 0 min-content; max-width: 100%; font: 400 1.375rem/1.25 var(--display); overflow-wrap: anywhere; hyphens: auto; }
 .timer-row-total { margin-left: auto; font-size: 1.5rem; font-weight: 300; line-height: 1.2; letter-spacing: -.02em; }
 .timer-row-text { flex-basis: 100%; margin-top: 2px; color: var(--ink-2); font-size: .9375rem; }
@@ -48,13 +49,13 @@
 .ready-head { margin-bottom: 24px; }
 .ready-total { margin-top: 8px; font-size: 4rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
 .ready-note { margin-top: 10px; color: var(--ink-2); }
-.ready-head + .timeline { height: 56px; }
+.ready-line .timeline { height: 56px; }
 
 /* På små telefoner skal påminnelsen om lydløs synes uten å rulle. */
 @media (max-height: 700px) {
   .ready-head { margin-bottom: 16px; }
   .ready-total { margin-top: 2px; font-size: 3rem; }
-  .ready-head + .timeline { height: 32px; }
+  .ready-line .timeline { height: 32px; }
   .ready-head ~ .sound { margin-top: 12px; }
   .ready-head ~ .sound .sound-text { margin-top: 8px; }
   .ready-head ~ .sound .sound-remind { margin-top: 8px; padding: 10px 0; }
@@ -66,6 +67,9 @@
 .ready-parts li::before { content: ""; width: 8px; height: 8px; align-self: start; margin-top: 8px; background: var(--phase); }
 .part-sec { font-size: 1.125rem; }
 .part-text { grid-column: 2 / -1; color: var(--ink-2); font-size: .9375rem; }
+
+.ready-line + .pauses { margin-top: 20px; }
+.ready-line + .pauses .edit-row:last-child { border-bottom: 1px solid var(--line); }
 
 .sound { margin-top: 36px; }
 .sound-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -226,12 +230,13 @@ body:has(.run-strip:not([hidden])) .toast { bottom: calc(var(--tabs-h) + var(--s
 .edit-name + .edit-error { margin: 0 0 12px; }
 
 .edit-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 0; }
+.edit-label { flex: 1 1 6rem; }
 .edit-row + .edit-row { border-top: 1px solid var(--line); }
 .stepper { display: flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); overflow: hidden; }
 .stepper button { display: grid; place-items: center; width: 48px; height: 50px; border: 0; background: none; color: var(--ink-2); }
 .stepper button:active { background: var(--sunken); }
 .stepper svg { width: 20px; height: 20px; }
-.stepper input { width: 78px; padding: 0; border: 0; border-inline: 1px solid var(--line); border-radius: 0; background: none; font-size: 1.375rem; text-align: center; letter-spacing: -.01em; }
+.stepper input { width: 70px; padding: 0; border: 0; border-inline: 1px solid var(--line); border-radius: 0; background: none; font-size: 1.375rem; text-align: center; letter-spacing: -.01em; }
 .stepper input:focus { outline: none; background: var(--sunken); }
 
 .edit-cycle { margin: 20px 0; padding-top: 20px; border-top: 1px solid var(--line); }

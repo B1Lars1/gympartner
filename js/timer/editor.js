@@ -1,7 +1,7 @@
 // Lag og endre intervalløkter.
 
 import { phasesOf, totalSec } from '../data/presets.js';
-import { lastSaveOk, saveTimer } from '../store.js';
+import { getTimer, lastSaveOk, saveTimer } from '../store.js';
 import { clock, h, icon, sheet, toast } from '../ui.js';
 import { wordsFor } from './engine.js';
 
@@ -16,18 +16,19 @@ export const timeline = (timer) => h('div', { class: 'timeline', 'aria-hidden': 
 let unsaved = null;
 let opened = false; // kom vi hit fra en annen side i appen?
 
-export function openEditor(route) {
+export function openEditor(hash) {
   opened = true;
-  location.hash = `#timer-${route}`;
+  location.hash = hash;
 }
 
-export function copyTimer({ id, ...timer }) {
+export function copyTimer({ id, ...timer }, hash) {
   const draft = { ...timer, name: `${timer.name} kopi` };
   unsaved = { key: 'ny', original: JSON.stringify(draft), draft, fresh: true };
-  openEditor('ny');
+  openEditor(hash);
 }
 
-export function editorView(root, timer) {
+/** exit(timerId) er siden hun kommer til etterpå: klarskjermen til timeren, eller økta når den er tom. */
+export function editorView(root, timer, exit) {
   const key = timer?.id ?? 'ny';
   const changed = () => JSON.stringify(unsaved.draft) !== unsaved.original;
   const kept = unsaved?.key === key && !unsaved.fresh && changed();
@@ -40,7 +41,7 @@ export function editorView(root, timer) {
 
   const close = () => {
     unsaved = null;
-    if (opened) history.back(); else location.replace(timer ? `#timer-${timer.id}` : '#timer');
+    if (opened) history.back(); else location.replace(exit(timer?.id));
     opened = false;
   };
 
@@ -67,11 +68,11 @@ export function editorView(root, timer) {
     }
     if (totalSec(draft) > MAX_TOTAL) return;
     const saved = saveTimer({ ...draft, name: draft.name.trim(), cycles: draft.cycles.map(cleanCycle) });
-    if (!lastSaveOk()) toast('Telefonen fikk ikke lagret økta. Den blir borte når appen lukkes.', undefined, 7000);
+    warnIfUnsaved();
     if (timer) { close(); return; }
     unsaved = null;
     opened = false;
-    location.replace(`#timer-${saved.id}`);
+    location.replace(exit(saved.id));
   };
 
   const name = h('input', {
@@ -112,8 +113,8 @@ export function editorView(root, timer) {
           },
         }, 'Fjern')),
       stepper({ label: `Antall ${w.sets}`, value: c.sets, min: 1, max: 50, onchange: (v) => { c.sets = v; refresh(); names.show(); } }),
-      time('Hardt', c, 'high', 1),
-      time('Rolig', c, 'low'),
+      time(w.high, c, 'high', 1),
+      time(w.low, c, 'low'),
       names.box);
   };
 
@@ -170,6 +171,30 @@ export function editorView(root, timer) {
 function cleanCycle({ sets, high, low, labels }) {
   const names = Array.from({ length: sets }, (_, i) => labels?.[i]?.trim() ?? '');
   return { sets, high, low, ...(names.some(Boolean) && { labels: names }) };
+}
+
+const warnIfUnsaved = () => {
+  if (!lastSaveOk()) toast('Telefonen fikk ikke lagret endringen. Den blir borte når appen lukkes.', undefined, 7000);
+};
+
+/** Pausene i en timer som går gjennom øvelser, lagret med en gang. Slå av en rad som ikke har noe å si. */
+export function pauseRows(timerId, { exercises = true, rounds = true, onchange } = {}) {
+  const timer = getTimer(timerId);
+  const w = wordsFor(timer);
+  const row = (label, value, set) => stepper({
+    label, value, min: 0, max: 3600, time: true,
+    onchange: (v) => {
+      const now = getTimer(timerId);
+      set(now, v);
+      saveTimer(now);
+      warnIfUnsaved();
+      onchange?.();
+    },
+  });
+  return [
+    exercises && row(w.low, timer.cycles[0].low, (t, v) => { t.cycles.forEach((c) => { c.low = v; }); }),
+    rounds && row(w.between, timer.rest, (t, v) => { t.rest = v; }),
+  ].filter(Boolean);
 }
 
 // ---------- Tallfelt ----------

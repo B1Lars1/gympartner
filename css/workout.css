@@ -31,7 +31,8 @@
 .wo-item { scroll-margin-block: calc(var(--safe-t) + 62px) calc(var(--tabs-h) + var(--safe-b) + 16px); }
 .wo-parts > .section { scroll-margin-top: calc(var(--safe-t) + 78px); }
 
-.wo-head, .wo-single { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 0; }
+.wo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.wo-head, .wo-single { display: flex; align-items: center; gap: 8px; width: 100%; padding: 16px 0; }
 .wo-head { min-height: 64px; border: 0; background: none; text-align: start; }
 .wo-head:focus-visible { border-radius: var(--r-s); }
 .wo-head-text { flex: 1; min-width: 0; }
@@ -45,6 +46,11 @@
 .wo-head[aria-expanded="true"] .wo-mark svg { rotate: 180deg; }
 .is-done .wo-head .wo-mark { color: var(--brand); }
 .is-done .wo-head .wo-mark svg { width: 24px; height: 24px; rotate: none; }
+
+/* Tegnet flukter med høyrekanten, men flaten er større, og holder avstand til pila og avhukingen. */
+.wo-x { flex: none; display: grid; place-items: center; width: 44px; height: 52px; margin-inline: 8px -13px; padding: 0; border: 0; background: none; color: var(--ink-3); }
+.wo-x svg { width: 18px; height: 18px; }
+.wo-x:active { color: var(--ink); }
 
 .wo-body { padding-bottom: 12px; }
 .wo-body > p { padding-inline-end: 52px; }
@@ -113,20 +119,22 @@
 /* ---------- Sirkel ---------- */
 
 .wo-station > .wo-set { padding-block: 0 18px; }
-.wo-station .wo-head { padding-bottom: 10px; min-height: 0; }
-.wo-station:not(:has(.wo-set)) .wo-head { padding-bottom: 16px; }
+.wo-station .wo-head { padding-block: 13px; min-height: 0; }
+.wo-station:not(:has(.wo-set)) .wo-head { padding-block: 16px; }
 .wo-station.is-done .wo-field { border-color: transparent; background: var(--brand-soft); }
-/* Ett felt får plass ved siden av navnet. Knappen ligger under i hele bredden. */
-.wo-station.is-compact { --field: 112px; display: grid; grid-template-columns: 1fr auto 44px; align-items: center; }
-.is-compact > h3, .is-compact > .wo-body { grid-column: 1 / -1; }
-.is-compact > h3 { grid-row: 1; }
+/* Ett felt får plass mellom navnet og pila. Knappen ligger under i hele bredden. */
+.is-compact { --field: 88px; }
+.is-compact h3, .is-compact .wo-row > .wo-set { grid-area: 1 / 1; }
+.is-compact .wo-row > .wo-x { grid-area: 1 / 2; }
 .is-compact .wo-head { min-height: 80px; padding-block: 12px; }
-.is-compact .wo-head-text { padding-inline-end: var(--field); }
-.is-compact > .wo-set { grid-area: 1 / 2; width: var(--field); padding: 0; }
-.is-compact .wo-field { height: 48px; }
+.is-compact .wo-head-text { padding-inline-end: calc(var(--field) + 8px); }
+.is-compact .wo-row > .wo-set { justify-self: end; width: var(--field); margin-inline-end: 36px; padding: 0; }
+.is-compact .wo-field { height: 48px; padding-inline: 10px; }
 .is-compact .wo-field input { height: 46px; }
-/* Feltet må ikke dekke midten av knappen, for der trykker VoiceOver. */
-@media (max-width: 360px) { .wo-station.is-compact { --field: 92px; } }
+@media (max-width: 360px) { /* midten av knappen må være fri, der trykker VoiceOver */
+  .is-compact { --field: 78px; }
+  .is-compact .wo-field { padding-inline: 6px; }
+}
 
 .wo-rounds { padding-top: 16px; }
 .wo-rounds-head { display: flex; align-items: center; margin-inline-end: -11px; }
@@ -141,14 +149,14 @@
 .wo-single-rounds span { margin-inline-end: 6px; }
 .wo-single-rounds .wo-round { width: 48px; height: 48px; font-size: 1.125rem; font-weight: 400; }
 
-/* ---------- Endre økta ---------- */
+/* ---------- Endre rekkefølge ---------- */
 
 .wo-scope { margin-top: 16px; color: var(--ink-2); font-size: .9375rem; }
-.wo-edit-row { display: flex; align-items: center; min-height: 72px; padding-block: 8px; }
-.wo-edit-row + .wo-edit-row { border-top: 1px solid var(--line); }
-.wo-edit-row .icon-btn { width: 44px; height: 48px; }
-.wo-edit-row .icon-btn:last-child { margin-inline-end: -11px; }
-.wo-edit-row [aria-disabled="true"] { opacity: .3; }
+.wo-sort-row { display: flex; align-items: center; min-height: 72px; padding-block: 8px; }
+.wo-sort-row + .wo-sort-row { border-top: 1px solid var(--line); }
+.wo-sort-row .icon-btn { width: 48px; height: 48px; }
+.wo-sort-row .icon-btn:last-child { margin-inline-end: -13px; }
+.wo-sort-row [aria-disabled="true"] { opacity: .3; }
 
 /* ---------- Timer og ukeplan ---------- */
 
@@ -156,22 +164,31 @@
 .wo-outline .num { margin-inline-start: 4px; font-weight: 400; }
 .wo-item .wo-outline { margin-bottom: 18px; }
 .wo-item.is-done > .wo-outline { display: none; }
-.section-head + .wo-outline { margin-bottom: 18px; }
 
-.wo-plan { margin-top: 28px; }
-.wo-plan-head { display: flex; align-items: center; justify-content: space-between; }
-.wo-plan-head h3 { font-size: 1.3125rem; }
-.wo-times { border-block: 1px solid var(--line); }
+.wo-part-timer { margin-bottom: 14px; }
+.wo-outline.is-over { border-color: var(--line); color: var(--ink-2); }
+.wo-pause { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; color: var(--ink-2); font-size: .9375rem; }
+.wo-pause .wo-quiet { color: var(--brand); }
+
+.wo-plan-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; min-height: 48px; margin-bottom: 4px; }
+.wo-plan-head .wo-quiet { flex-direction: row-reverse; flex: none; }
+.wo-plan-head .wo-quiet svg, .wo-again svg { width: 14px; height: 14px; }
+.wo-others .wo-list { border-bottom: 0; }
+.wo-again { flex-direction: row-reverse; }
+.wo-again[aria-expanded="true"] svg { rotate: 180deg; }
+.wo-foot + div + .wo-outline { margin-top: 8px; }
+
+.wo-times { border-block: 1px solid var(--line); margin-top: 16px; }
 .wo-times li + li { border-top: 1px solid var(--line); }
-.wo-times a { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--ink-2); font-size: .9375rem; text-decoration: none; }
-.wo-times-lead { min-width: 5em; white-space: nowrap; }
+.wo-times :is(a, button) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 0; border: 0; background: none; color: var(--ink); text-align: start; text-decoration: none; }
 .wo-times-name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
-.wo-times a svg { width: 16px; height: 16px; color: var(--ink-3); }
-.wo-times a[aria-current] { color: var(--ink); font-weight: 500; }
-.wo-times a[aria-current] .wo-times-lead { color: var(--gold); }
-.sheet .wo-times { margin-top: 16px; }
-.sheet .wo-times a { min-height: 56px; color: var(--ink); font-size: 1rem; }
-.wo-plan > .btn { margin-top: 16px; }
+.wo-times svg { width: 16px; height: 16px; color: var(--ink-3); }
+
+.wo-plan { margin-top: 20px; }
+.wo-plan div { display: flex; gap: 16px; padding-block: 5px; }
+.wo-plan dt { min-width: 5em; white-space: nowrap; }
+.wo-plan [aria-current] { color: var(--ink); font-weight: 500; }
+.wo-plan [aria-current] dt { color: var(--gold); }
 
 .wo-weeks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
 .wo-weeks button { height: 56px; border: 1px solid var(--line); border-radius: var(--r-m); background: none; color: var(--ink); font-size: 1.25rem; }
@@ -184,6 +201,8 @@
 .wo-date { display: block; text-align: start; }
 .wo-end { display: grid; gap: 12px; margin-top: 32px; }
 
+.wo-goal { margin-top: 6px; color: var(--gold); font-weight: 500; }
+.confetti { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
 .wo-totals { display: flex; gap: 40px; margin-top: 20px; }
 .wo-totals dd { color: var(--ink); font-size: 2.75rem; font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }
 .wo-totals small { margin-inline-start: 5px; color: var(--ink-2); font-size: 1rem; font-weight: 400; letter-spacing: 0; }

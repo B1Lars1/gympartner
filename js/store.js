@@ -450,7 +450,6 @@ export function setPlanWeek(week, now = new Date()) {
 
 export const getTimers = () => clone(state.timers ?? PRESETS);
 export const getTimer = (id) => getTimers().find((t) => t.id === id) ?? clone(PRESETS.find((t) => t.id === id));
-export const isPreset = (id) => PRESETS.some((t) => t.id === id);
 
 /** Ny timer uten id får en; finnes id-en fra før, erstattes den. Returnerer timeren. */
 export function saveTimer(timer) {

@@ -108,8 +108,8 @@ export function secText(sec) {
   return sec % 60 ? clock(sec) : `${sec / 60} min`;
 }
 
-const PLAIN = { set: 'Drag', sets: 'drag', series: 'Serie', all: 'serier', between: 'Pause mellom seriene' };
-const NAMED = { set: 'Øvelse', sets: 'øvelser', series: 'Runde', all: 'runder', between: 'Pause mellom rundene' };
+const PLAIN = { set: 'Drag', sets: 'drag', series: 'Serie', all: 'serier', between: 'Pause mellom seriene', high: 'Hardt', low: 'Rolig' };
+const NAMED = { set: 'Øvelse', sets: 'øvelser', series: 'Runde', all: 'runder', between: 'Pause mellom rundene', high: 'Tid per øvelse', low: 'Pause mellom øvelsene' };
 /** Navngitte drag er øvelser i runder, ellers er det drag i serier. */
 export const wordsFor = (timer) => (timer.cycles.some((c) => c.labels) ? NAMED : PLAIN);
 
@@ -121,9 +121,12 @@ export function describe(timer) {
     if (!low) return secText(high);
     return high < 60 && low < 60 ? `${high}/${low}` : `${clock(high)}/${clock(low)}`;
   };
-  if (cycles.length === 1) return `${cycles[0].sets} ${w.sets} · ${pace(cycles[0])}`;
-  const blocks = cycles.map((c) => (c.labels ? `${c.sets} ${w.sets} à ${secText(c.high)}${c.low ? `, ${secText(c.low)} pause` : ''}`
-    : c.low ? `${c.sets} × ${pace(c)}` : `${c.sets} ${w.sets} à ${pace(c)}`));
+  const named = (c) => `${c.sets} ${w.sets} à ${secText(c.high)}${c.low ? `, ${secText(c.low)} pause` : ''}`;
+  if (cycles.length === 1) return w === NAMED ? named(cycles[0]) : `${cycles[0].sets} ${w.sets} · ${pace(cycles[0])}`;
+  const blocks = cycles.map((c) => {
+    if (w === NAMED) return named(c);
+    return c.low ? `${c.sets} × ${pace(c)}` : `${c.sets} ${w.sets} à ${pace(c)}`;
+  });
   const same = blocks.every((b) => b === blocks[0]);
   return `${cycles.length} ${w.all} · ${same ? blocks[0] : cycles.map(pace).join(', ')}`;
 }

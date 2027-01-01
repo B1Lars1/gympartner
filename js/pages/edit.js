@@ -144,7 +144,7 @@ export function editPage(root, workoutId) {
     const panel = () => h('div', { class: 'ed-panel' },
       isLogged(ex) && !part.rounds && counter('Sett', item.sets, (n) => { item.sets = n; update(); }),
       isLogged(ex) && rangeField(`${key === 'sec' ? 'Sekunder' : 'Reps'}${per}`, item[key], (range) => { item[key] = range; update(); }),
-      ex.type === 'interval' && selectField('Intervaller', item.timerId, [['plan', '10-ukersplanen'], ...getTimers().map((t) => [t.id, t.name])], (v) => { item.timerId = v; update(); }),
+      ex.type === 'interval' && selectField('Intervaller', item.timerId, [['plan', 'Velges hver gang, etter ukeplanen'], ...getTimers().filter((t) => !t.cycles.some((c) => c.labels)).map((t) => [t.id, t.name])], (v) => { item.timerId = v; update(); }),
       textField('Merknad', item.detail ?? '', ex.detail ?? 'Valgfritt', (v) => { if (v) item.detail = v; else delete item.detail; update(); }),
       h('div', { class: 'ed-tools' },
         h('button', { type: 'button', class: 'ed-quiet', onclick: swap }, icon('swap'), 'Bytt øvelse'),

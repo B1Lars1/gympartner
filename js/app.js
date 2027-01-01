@@ -2,7 +2,7 @@
 //
 // Ruter (hash):
 //   #hjem  #ny (velg økt)  #okt-<workoutId>  #rediger-<workoutId>  #rediger-ny
-//   #timer-<timerId>[~<workoutId>]  #statistikk  #logg-<sessionId>
+//   #timer-<timerId>~<workoutId>[~rediger]  #timer-ny~<workoutId>  #statistikk  #logg-<sessionId>
 // En side er en funksjon (root, param) som fyller root, og kan returnere en oppryddingsfunksjon.
 
 import { homePage, pickPage } from './pages/home.js';
