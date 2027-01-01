@@ -1,0 +1,127 @@
+// Små byggeklosser som alle sidene deler.
+
+/** h('button', { class: 'btn', onclick: fn, 'aria-label': 'Lukk' }, 'tekst', node, [noder]) */
+export function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') for (const [p, x] of Object.entries(v)) el.style.setProperty(p, x);
+    else if (['value', 'checked', 'disabled', 'hidden'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  return el;
+}
+
+const PATHS = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
+  down: '<path d="M5 9l7 7 7-7"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3.4"/>',
+  skipNext: '<path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18.5 6v12"/>',
+  skipPrev: '<path d="M18 6v12l-9-6z" fill="currentColor"/><path d="M5.5 6v12"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.8M9.5 2.8h5"/>',
+  chart: '<path d="M5 20v-6M12 20V9M19 20V4" stroke-width="3"/>',
+  edit: '<path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 012.6 0l.6.6a1.8 1.8 0 010 2.6L8.7 18.5z"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.3 11v5M13.7 11v5"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11"/>',
+  mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.8l4.5 4.5M20.5 9.8L16 14.3"/>',
+  more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.2"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+  save: '<path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4.5 19.5h15"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+};
+
+/** Ikon som SVG-element. Alltid dekorativt: gi knappen rundt en aria-label. */
+export function icon(name) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+  return t.content.firstChild;
+}
+
+/**
+ * Ark nedenfra. actions: [{ label, value, kind: 'primary'|'danger'|'plain', onclick }]
+ * Resolver med valgt value, eller null hvis arket lukkes. onclick som returnerer false holder arket åpent.
+ * body kan være tekst eller node(r). Gir også tilgang til dialog-elementet via onopen(dialog).
+ */
+export function sheet({ title, body, actions = [], onopen }) {
+  return new Promise((resolve) => {
+    let result = null;
+    const dlg = h('dialog', { class: 'sheet', 'aria-label': title },
+      h('h2', {}, title),
+      body && h('div', { class: 'sheet-body' }, body),
+      actions.length > 0 && h('div', { class: 'sheet-actions' }, actions.map((a) => h('button', {
+        type: 'button',
+        class: `btn btn-block ${a.kind ? `btn-${a.kind}` : ''}`,
+        onclick: () => {
+          if (a.onclick?.() === false) return;
+          result = a.value ?? null;
+          dlg.close();
+        },
+      }, a.label))),
+    );
+    dlg.addEventListener('click', (e) => { if (e.target === dlg && outside(dlg, e)) dlg.close(); });
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+    document.body.append(dlg);
+    dlg.showModal();
+    onopen?.(dlg);
+  });
+}
+
+function outside(el, e) {
+  const r = el.getBoundingClientRect();
+  return e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right;
+}
+
+let toastTimer;
+/** toast('Økta er slettet', { label: 'Angre', onclick }) */
+export function toast(message, action, ms = action ? 7000 : 3000) {
+  document.querySelector('.toast')?.remove();
+  clearTimeout(toastTimer);
+  const el = h('div', { class: 'toast', role: 'status' }, message,
+    action && h('button', { type: 'button', onclick: () => { el.remove(); action.onclick(); } }, action.label));
+  document.body.append(el);
+  toastTimer = setTimeout(() => el.remove(), ms);
+}
+
+// ---------- Formatering ----------
+
+const nf = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 2 });
+export const num = (n) => nf.format(n);
+
+/** «42,5» → 42.5, tomt eller ugyldig → null */
+export function parseNum(text) {
+  const n = parseFloat(String(text).replace(',', '.').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** 1695 → «28:15» */
+export const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
+
+const df = (opts) => { const f = new Intl.DateTimeFormat('nb-NO', opts); return (d) => f.format(new Date(d)); };
+export const dateShort = df({ day: 'numeric', month: 'short' });
+export const dateLong = df({ weekday: 'long', day: 'numeric', month: 'long' });
+
+/** «i dag», «i går», «for 3 dager siden», ellers «12. mars» */
+export function dateRelative(d) {
+  const day = (x) => { const t = new Date(x); t.setHours(0, 0, 0, 0); return t; };
+  const days = Math.round((day(Date.now()) - day(d)) / 864e5);
+  if (days === 0) return 'i dag';
+  if (days === 1) return 'i går';
+  if (days > 1 && days < 7) return `for ${days} dager siden`;
+  return dateShort(d);
+}
+
+/** Ett sett som tekst: «40 kg × 10», «10 reps», «35 sek» */
+export function setText(set) {
+  if (set.sec != null) return `${num(set.sec)} sek`;
+  if (set.kg) return `${num(set.kg)} kg × ${set.reps ?? 0}`;
+  return `${set.reps ?? 0} reps`;
+}
