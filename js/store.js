@@ -112,9 +112,11 @@ export const getExercises = () => clone([...LIBRARY, ...state.exercises.filter((
 export const getExercise = (id) => clone(LIBRARY.find((e) => e.id === id) ?? state.exercises.find((e) => e.id === id))
   ?? { id, name: 'Ukjent øvelse', type: 'optional', move: null, group: 'Annet', muscles: '', gear: '' };
 
-/** Egen øvelse: { id?, name, type, group, each? }. Returnerer øvelsen. */
+/** Egen øvelse: { id?, name, type, group, each? }. Lages en slettet øvelse på nytt, følger historikken med. */
 export function saveExercise(exercise) {
-  const e = { move: null, muscles: '', gear: '', ...clone(exercise), id: exercise.id ?? uid() };
+  const same = (e) => e.deleted && e.type === exercise.type && e.name.toLowerCase() === exercise.name.toLowerCase();
+  const id = exercise.id ?? state.exercises.find(same)?.id ?? uid();
+  const e = { move: null, muscles: '', gear: '', ...clone(exercise), id };
   state.exercises = [...state.exercises.filter((x) => x.id !== e.id), e];
   commit();
   return e;

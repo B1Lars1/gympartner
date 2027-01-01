@@ -214,6 +214,8 @@ test('slettede egne øvelser beholder navnet', async () => {
   s.deleteExercise(own.id);
   assert.equal(s.getExercise(own.id).name, 'Farmer walk');
   assert.ok(!s.getExercises().some((e) => e.id === own.id));
+  assert.equal(s.saveExercise({ name: 'farmer walk', type: 'weight', group: 'Annet' }).id, own.id, 'laget på nytt');
+  assert.ok(s.getExercises().some((e) => e.id === own.id));
 });
 
 test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
