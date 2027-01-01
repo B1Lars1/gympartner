@@ -185,9 +185,14 @@ function focusMissing(fields) {
   return Boolean(missing);
 }
 
-/** Krysset på hver øvelse. Den tas ut med en gang, og kan angres. */
-const removeButton = (name, onclick) => onclick
-  && h('button', { type: 'button', class: 'wo-x', 'aria-label': `Ta ut ${name}`, onclick }, icon('close'));
+let crossedAt = 0;
+/** Krysset på hver øvelse. Neste øvelse glir opp under fingeren, så det andre trykket i et dobbelttrykk gjelder ikke. */
+const removeButton = (name, onremove) => onremove
+  && h('button', { type: 'button', class: 'wo-x', 'aria-label': `Ta ut ${name}`, onclick: () => {
+    if (performance.now() - crossedAt < 350) return;
+    crossedAt = performance.now();
+    onremove();
+  } }, icon('close'));
 
 /** Øvelse som foldes ut. meta(open) gir linja under navnet, pinned er synlig hele tiden, og opened er id-ene som er åpne. */
 function fold({ id, name, meta, done, pinned, body, syncBody, opened, onremove }) {
@@ -498,8 +503,21 @@ function renderWorkout(root, workoutId, mount) {
     offerUndo(`${known ? 'Tilbake' : 'Byttet'} til ${getExercise(id).name}`, () => { undo(); opened.add(old); restructure(id, old); });
   }
 
-  /** Tar hun ut en øvelse hun har byttet til eller fra, går settene tilbake til den hun byttet med. */
-  function remove(entry) {
+  /**
+   * Tas ut med en gang, og kan angres. Har hun gjort noe av øvelsen, spør vi først.
+   * Har hun byttet til eller fra den, går settene tilbake til den hun byttet med.
+   */
+  async function remove(entry) {
+    const { name, type } = getExercise(entry.exerciseId);
+    const done = entry.sets.filter((s) => s.done).length;
+    if (done && type !== 'check') {
+      const ok = await sheet({
+        title: `Ta ut ${lower(name)}?`,
+        body: type === 'interval' ? 'Det du har løpt, blir borte fra økta.' : `${done === 1 ? 'Settet' : `De ${done} settene`} du har gjort, blir borte fra økta.`,
+        actions: [{ label: 'Behold', kind: 'primary' }, { label: 'Ta ut', value: true, kind: 'danger' }],
+      });
+      if (!ok || !box.isConnected || !draft.entries.includes(entry)) return;
+    }
     const undo = snapshot();
     const others = slotIn(entry);
     const heir = others.find((e) => !e.out) ?? others.find((e) => e.exerciseId === e.slot) ?? others.at(-1);
@@ -510,7 +528,7 @@ function renderWorkout(root, workoutId, mount) {
     const next = draft.entries.slice(at).find((e) => isLogged(getExercise(e.exerciseId)) && !roundsIn(e) && !allDone(e.sets));
     if (opened.delete(entry.exerciseId) && next) opened.add(next.exerciseId);
     restructure();
-    offerUndo(`${getExercise(entry.exerciseId).name} er tatt ut${isFree || !template ? '' : ' for i dag'}`, () => { undo(); restructure(); });
+    offerUndo(`${name} er tatt ut${isFree || !template ? '' : ' for i dag'}`, () => { undo(); restructure(); });
   }
 
   /** Økta slik den ville vært som mal: én øvelse per plass, med alle settene som hører til den. */
@@ -665,8 +683,8 @@ function renderPart(ctx) {
   }
   if (part.plan) return planPart(ctx);
   const { list, folds, steps = folds, sync } = (part.rounds && entries.length ? circuit : exerciseList)(ctx);
-  const timer = part.timerId && entries.length > 0 && getTimer(part.timerId) && partTimer(ctx);
-  const el = partSection(ctx, timer && timer.el, list, addButton(ctx));
+  const timer = part.timerId && entries.length && getTimer(part.timerId) ? partTimer(ctx) : null;
+  const el = partSection(ctx, timer?.el, list, addButton(ctx));
   if (part.rounds) folds.forEach((f) => { f.el = el; });
   return {
     bonus: part.bonus,
@@ -832,7 +850,7 @@ function checkRow({ draft, changed, remove }, entry) {
 /** Ark med intervallprogrammene: starter timeren for økta, eller gir navnet til onpick. */
 function pickProgram(title, { workoutId, onpick }) {
   const row = (t) => {
-    const inside = [h('span', { class: 'wo-times-name' }, t.name), h('span', { class: 'num' }, clock(totalSec(t))), icon(onpick ? 'check' : 'next')];
+    const inside = [h('span', { class: 'wo-times-name' }, t.name), h('span', { class: 'num' }, clock(totalSec(t))), !onpick && icon('next')];
     return h('li', {}, onpick
       ? h('button', { type: 'button', onclick: (e) => { e.currentTarget.closest('dialog').close(); onpick(t.name); } }, inside)
       : h('a', { href: `#timer-${t.id}~${workoutId}` }, inside));
