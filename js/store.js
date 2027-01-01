@@ -105,7 +105,8 @@ export function buildDraft(workoutId) {
     }
     const last = lastEntry(ex.id, workoutId);
     const sameWorkout = last?.workoutId === workoutId;
-    const count = sameWorkout ? last.sets.length : ex.sets;
+    // Minst så mange sett som planen sier, også om hun hoppet over noen sist.
+    const count = sameWorkout ? Math.max(last.sets.length, ex.sets) : ex.sets;
     const sets = Array.from({ length: count }, (_, i) => {
       const prev = last?.sets[Math.min(i, last.sets.length - 1)];
       return {

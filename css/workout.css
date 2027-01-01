@@ -1,0 +1,164 @@
+/* Øktsidene og redigering av lagret økt. */
+
+/* ---------- Framdrift ---------- */
+
+.wo-progress {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: calc(var(--safe-t) + 12px) var(--gutter) 0;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: .9375rem;
+}
+.wo-bar { display: block; height: 2px; margin-top: 10px; box-shadow: inset 0 -1px var(--line); }
+.wo-bar i { display: block; height: 2px; background: var(--brand); }
+.wo-warning { color: var(--danger); }
+.wo-progress + .section { margin-top: 28px; }
+
+.wo-stale { margin-bottom: 20px; }
+.wo-stale h2 { font-size: 1.375rem; }
+.wo-stale-actions { display: flex; flex-wrap: wrap; column-gap: 8px; margin-top: 16px; }
+.wo-stale-actions .btn { padding-inline: 14px; }
+.wo-stale-actions .btn-danger { padding-inline: 6px; }
+
+/* ---------- Øvelser og runder ---------- */
+
+.wo-list { border-block: 1px solid var(--line); }
+.wo-item + .wo-item { border-top: 1px solid var(--line); }
+.wo-item { scroll-margin-block: calc(var(--safe-t) + 52px) calc(var(--tabs-h) + var(--safe-b) + 16px); }
+
+.wo-head, .wo-single { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 0; }
+.wo-head { min-height: 64px; border: 0; background: none; text-align: start; }
+.wo-head:focus-visible { border-radius: var(--r-s); }
+.wo-head-text { flex: 1; min-width: 0; }
+.wo-name { display: block; font: 400 1.3125rem/1.25 var(--display); }
+.wo-meta { display: block; margin-top: 3px; color: var(--ink-2); font: 400 .9375rem/1.45 var(--font); font-variant-numeric: tabular-nums; }
+.wo-tip { color: var(--ink-3); font-size: .9375rem; }
+.wo-last { font-variant-numeric: tabular-nums; }
+
+.wo-mark { flex: none; width: 32px; display: grid; place-items: center; color: var(--ink-3); }
+.wo-mark svg { width: 20px; height: 20px; }
+.wo-head[aria-expanded="true"] .wo-mark svg { rotate: 180deg; }
+.is-done .wo-head .wo-mark { color: var(--brand); }
+.is-done .wo-head .wo-mark svg { width: 24px; height: 24px; rotate: none; }
+
+.wo-body { padding-bottom: 12px; }
+.wo-body > p { padding-inline-end: 52px; }
+.wo-body > p + div { margin-top: 12px; }
+
+/* ---------- Ett sett ---------- */
+
+.wo-set { display: flex; align-items: center; gap: 8px; padding-block: 4px; }
+.wo-n { flex: none; width: 16px; color: var(--ink-3); font-size: .9375rem; }
+
+.wo-field {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 56px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: .875rem;
+  cursor: text;
+}
+.wo-field input {
+  flex: 1;
+  width: 0;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  text-align: end;
+}
+.wo-field input:focus { outline: none; }
+.wo-field:focus-within { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.wo-field input::placeholder { color: var(--ink-3); opacity: 1; }
+.wo-field.is-optional input::placeholder { font-size: 1rem; letter-spacing: 0; }
+.wo-field.is-optional input:placeholder-shown:not(:focus) + span { display: none; }
+@media (max-width: 340px) {
+  .wo-field { padding-inline: 8px; }
+  .wo-field.is-wide { flex-grow: 1.35; }
+  .wo-field input { font-size: 1.25rem; }
+}
+
+.wo-check, .wo-remove { flex: none; display: grid; place-items: center end; width: 52px; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-2); }
+.wo-check span { display: grid; place-items: center; width: 32px; height: 32px; border: 1.5px solid var(--ink-3); border-radius: var(--r-m); }
+.wo-check svg { width: 22px; height: 22px; opacity: 0; }
+.wo-check[aria-pressed="true"] span { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.wo-check[aria-pressed="true"] svg { opacity: 1; }
+.wo-check:active span { border-color: var(--brand); }
+.wo-remove svg { width: 20px; height: 20px; margin-inline-end: 6px; }
+
+.wo-set.is-done .wo-field { border-color: transparent; background: var(--brand-soft); }
+
+.wo-foot { display: flex; justify-content: space-between; margin-top: 4px; }
+.wo-quiet { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: .9375rem; font-weight: 500; }
+.wo-quiet svg { width: 18px; height: 18px; }
+
+/* Én øvelse i en runde */
+.wo-station { padding-block: 10px 14px; }
+.wo-station h4 { margin: 0; font: 400 1.1875rem/1.3 var(--display); }
+.wo-station .wo-meta { margin-top: 1px; }
+.wo-station .wo-set { margin-top: 6px; }
+
+/* ---------- Timer og ukeplan ---------- */
+
+.wo-timer { border: 1px solid var(--brand); background: none; color: var(--brand); }
+.wo-timer .num { margin-inline-start: 4px; font-weight: 400; }
+.wo-item .wo-timer { margin-bottom: 18px; }
+.section-head + .wo-timer { margin-bottom: 18px; }
+
+.wo-plan { margin-top: 28px; }
+.wo-plan-head { display: flex; align-items: center; justify-content: space-between; }
+.wo-plan-head h3 { font-size: 1.3125rem; }
+.wo-plan ul { border-block: 1px solid var(--line); }
+.wo-plan li + li { border-top: 1px solid var(--line); }
+.wo-plan a { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--ink-2); font-size: .9375rem; text-decoration: none; }
+.wo-plan a > :first-child { width: 74px; }
+.wo-plan-name { flex: 1; min-width: 0; }
+.wo-plan a svg { width: 16px; height: 16px; color: var(--ink-3); }
+.wo-plan a[aria-current] { color: var(--ink); font-weight: 500; }
+.wo-plan a[aria-current] > :first-child { color: var(--gold); }
+.wo-plan > .btn { margin-top: 16px; }
+
+.wo-weeks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
+.wo-weeks button { height: 56px; border: 1px solid var(--line); border-radius: var(--r-m); background: none; color: var(--ink); font-size: 1.25rem; }
+.wo-weeks button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+
+/* ---------- Avslutning og oppsummering ---------- */
+
+.wo-note { field-sizing: content; }
+.wo-note, .wo-date { border: 1px solid var(--line); background: var(--surface); }
+.wo-date { display: block; text-align: start; }
+.wo-end { display: grid; gap: 12px; margin-top: 32px; }
+
+.wo-totals { display: flex; gap: 40px; margin-top: 20px; }
+.wo-totals dd { color: var(--ink); font-size: 2.75rem; font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }
+.wo-totals small { margin-inline-start: 5px; color: var(--ink-2); font-size: 1rem; font-weight: 400; letter-spacing: 0; }
+.wo-better { margin-top: 24px; color: var(--ink); font-size: 1.1875rem; }
+.wo-better-row { padding-block: 10px; border-top: 1px solid var(--line); }
+.wo-better + ul { margin-top: 10px; }
+.wo-better-row span { display: block; }
+.wo-better-row span:first-child { color: var(--ink); font-weight: 500; }
+
+.wo-back { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; margin: -12px 0 8px -6px; color: var(--ink-2); font-weight: 500; text-decoration: none; }
+.wo-back svg { width: 20px; height: 20px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wo-field, .wo-check span { transition: background-color .18s ease-out, border-color .18s ease-out; }
+  .wo-check svg { transition: opacity .18s ease-out; }
+  .wo-bar i { transition: inline-size .25s ease-out; }
+  .wo-body { animation: wo-open .2s ease-out; }
+  @keyframes wo-open { from { opacity: 0; } }
+}

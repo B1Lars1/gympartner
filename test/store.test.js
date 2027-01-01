@@ -35,6 +35,16 @@ test('neste økt er forhåndsutfylt med det hun løftet sist', () => {
   assert.deepEqual(next.sets.map((s) => [s.kg, s.reps, s.done]), [[40, 12, false], [42.5, 10, false], [42.5, 9, false]]);
 });
 
+test('hopper hun over sett, får hun likevel planens antall neste gang', () => {
+  const draft = store.buildDraft('okt2');
+  Object.assign(draft.entries.find((e) => e.exerciseId === 'benkpress').sets[0], { kg: 20, done: true });
+  store.saveDraft(draft);
+  const { id } = store.finishDraft('okt2');
+  const next = store.buildDraft('okt2').entries.find((e) => e.exerciseId === 'benkpress');
+  assert.deepEqual(next.sets.map((s) => s.kg), [20, 20, 20]);
+  store.deleteSession(id);
+});
+
 test('knebøy i økt 3 henter vekt fra økt 1, men reps fra planen', () => {
   const squat = store.buildDraft('okt3').entries.find((e) => e.exerciseId === 'kneboy');
   assert.deepEqual(squat.sets.map((s) => [s.kg, s.reps]), [[40, 8], [42.5, 8], [42.5, 8]]);
