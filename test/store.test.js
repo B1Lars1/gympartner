@@ -12,7 +12,7 @@ test('intervallene har samme totaltid som i appen hun bruker i dag', () => {
   const min = (m, s = 0) => m * 60 + s;
   assert.deepEqual(total, {
     ida: min(28, 15), jj: min(47, 30), gerilja: min(37), pyramide: min(38, 30), '4x4': min(30),
-    mandag: min(10), mage: min(9, 20),
+    mage: min(9, 20),
   });
 });
 
@@ -73,13 +73,37 @@ test('sikkerhetskopi kan leses inn igjen, og andre filer avvises', () => {
   assert.throws(() => store.importData('hei'), /kunne ikke leses/);
 });
 
+test('biblioteket dekker øktene, og hver øvelse med tall har alternativer', async () => {
+  const { LIBRARY } = await import('../js/data/exercises.js');
+  const { WORKOUTS } = await import('../js/data/program.js');
+  const ids = new Set(LIBRARY.map((e) => e.id));
+  assert.equal(ids.size, LIBRARY.length);
+  for (const w of WORKOUTS) {
+    const used = w.parts.flatMap((p) => p.items.map((x) => x.exerciseId));
+    assert.equal(new Set(used).size, used.length, 'samme øvelse to ganger i en økt');
+    used.forEach((id) => assert.ok(ids.has(id), id));
+  }
+  LIBRARY.filter(store.isLogged).forEach((e) => assert.ok(store.alternativesTo(e.id).length >= 2, e.id));
+});
+
+test('målet følger antall sett', () => {
+  const draft = store.buildDraft('okt1');
+  const thrust = draft.entries.find((e) => e.exerciseId === 'hip-thrust');
+  assert.equal(store.targetText(thrust), '3 × 12');
+  thrust.sets.push({ ...thrust.sets[0] });
+  assert.equal(store.targetText(thrust), '4 × 12');
+  assert.equal(store.targetText(draft.entries.find((e) => e.exerciseId === 'utfall')), '3 × 10 per bein');
+  assert.equal(store.targetText(draft.entries.find((e) => e.exerciseId === 'planke')), '3 × 30–45 sek');
+  assert.equal(store.targetText({ exerciseId: 'kneboy', sets: 2 }), '2 sett');
+});
+
 /** En egen, tom utgave av lageret, så testene under ikke påvirker hverandre. */
 async function freshStore(name, text) {
   mem.clear();
   if (text) mem.set('gympartner.v1', text);
   return import(`../js/store.js?${name}`);
 }
-const INTERVAL = [{ exerciseId: 'intervall-fredag', set: 0, timerName: 'Pyramide' }];
+const INTERVAL = [{ exerciseId: 'intervaller', set: 0, timerName: 'Pyramide' }];
 const entryIn = (owner, id) => owner.entries.find((e) => e.exerciseId === id);
 
 test('timeren huker av i utkastet den ble startet fra, og lager bare et nytt når hun ikke har begynt', async () => {
@@ -87,7 +111,7 @@ test('timeren huker av i utkastet den ble startet fra, og lager bare et nytt nå
   const id = s.draftId('okt3');
   assert.equal(s.getDraft('okt3'), null, 'å starte timeren lagrer ikke noe utkast');
   assert.equal(s.markDraftDone('okt3', id, INTERVAL), 1);
-  const interval = entryIn(s.getDraft('okt3'), 'intervall-fredag');
+  const interval = entryIn(s.getDraft('okt3'), 'intervaller');
   assert.deepEqual([interval.sets[0].done, interval.timerName], [true, 'Pyramide']);
 
   // Begynner hun på økta mens timeren går, er det samme utkast.
@@ -104,14 +128,14 @@ test('er økta fullført før timeren er ferdig, føres intervallene på den lag
   const s = await freshStore('fullfort');
   const id = s.draftId('okt3');
   const draft = s.buildDraft('okt3');
-  entryIn(draft, 'oppvarming-gange').sets[0].done = true;
+  entryIn(draft, 'oppvarming').sets[0].done = true;
   s.saveDraft(draft);
   s.finishDraft('okt3');
   s.saveDraft(s.buildDraft('okt3')); // selv om hun alt er i gang med neste
   assert.equal(s.markDraftDone('okt3', id, INTERVAL), 1);
-  assert.deepEqual(entryIn(s.getSession(id), 'intervall-fredag'),
-    { exerciseId: 'intervall-fredag', sets: [{ kg: null, reps: null, sec: null, done: true }], timerName: 'Pyramide' });
-  assert.equal(entryIn(s.getDraft('okt3'), 'intervall-fredag').sets[0].done, false);
+  assert.deepEqual(entryIn(s.getSession(id), 'intervaller'),
+    { exerciseId: 'intervaller', sets: [{ kg: null, reps: null, sec: null, done: true }], timerName: 'Pyramide' });
+  assert.equal(entryIn(s.getDraft('okt3'), 'intervaller').sets[0].done, false);
 });
 
 test('er økta forkastet før timeren er ferdig, skjer ingenting', async () => {
@@ -136,7 +160,7 @@ test('et utkast der alt er angret, blir ikke liggende', async () => {
   const s = await freshStore('angret');
   const fresh = s.buildDraft('okt1');
   const draft = structuredClone(fresh);
-  const check = entryIn(draft, 'oppvarming-bein').sets[0];
+  const check = entryIn(draft, 'oppvarming').sets[0];
   check.done = true;
   s.saveDraft(draft, fresh);
   assert.ok(s.getDraft('okt1'));
@@ -147,6 +171,75 @@ test('et utkast der alt er angret, blir ikke liggende', async () => {
   draft.note = 'Vondt i kneet';
   s.saveDraft(draft, fresh);
   assert.ok(s.getDraft('okt1'));
+});
+
+test('endringer i økta hun holder på med, rører ikke malen før hun ber om det', async () => {
+  const s = await freshStore('mal');
+  const draft = s.buildDraft('okt1');
+  assert.equal(s.differsFromWorkout(draft), false);
+  draft.entries.find((e) => e.exerciseId === 'kneboy').sets.pop();
+  draft.entries.push(s.buildEntry(s.defaultItem('beinpress'), 0, 'okt1'));
+  assert.equal(s.differsFromWorkout(draft), true);
+  assert.ok(!s.getWorkout('okt1').parts[0].items.some((x) => x.exerciseId === 'beinpress'));
+  s.saveWorkout(s.workoutFrom(draft));
+  const { items } = s.getWorkout('okt1').parts[0];
+  assert.equal(items.find((x) => x.exerciseId === 'kneboy').sets, 2);
+  assert.deepEqual(items.at(-1), { exerciseId: 'beinpress', sets: 3, reps: [10, 10] });
+  assert.equal(s.getWorkouts().length, 3);
+  assert.equal(s.differsFromWorkout(s.buildDraft('okt1')), false);
+});
+
+test('i en sirkel gjelder samme vekt i alle rundene', async () => {
+  const s = await freshStore('sirkel');
+  const draft = s.buildDraft('okt2');
+  entryIn(draft, 'bicepscurl').sets[0].kg = 8;
+  s.evenRounds(draft);
+  assert.deepEqual(entryIn(draft, 'bicepscurl').sets.map((x) => x.kg), [8, 8, 8]);
+});
+
+test('slettede egne øvelser beholder navnet', async () => {
+  const s = await freshStore('egne');
+  const own = s.saveExercise({ name: 'Farmer walk', type: 'weight', group: 'Annet' });
+  s.deleteExercise(own.id);
+  assert.equal(s.getExercise(own.id).name, 'Farmer walk');
+  assert.ok(!s.getExercises().some((e) => e.id === own.id));
+});
+
+test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
+  const set = (kg, reps, done) => ({ kg, reps, sec: null, done });
+  const old = {
+    version: 1,
+    sessions: [{ id: 'a', workoutId: 'okt1', startedAt: '2027-01-04T17:00:00.000Z', endedAt: '2027-01-04T18:00:00.000Z', note: 'Bra', entries: [
+      { exerciseId: 'oppvarming-bein', sets: [set(null, null, true)] },
+      { exerciseId: 'kneboy', sets: [set(40, 10, true), set(40, 10, true), set(40, 9, true)] },
+      { exerciseId: 'intervall-mandag', sets: [set(null, null, true)], timerName: 'Mandagsintervaller' },
+    ] }],
+    drafts: {
+      okt1: { id: 'b', workoutId: 'okt1', startedAt: '2027-01-11T17:00:00.000Z', note: 'Tung dag', entries: [
+        { exerciseId: 'oppvarming-bein', sets: [set(null, null, true)] },
+        { exerciseId: 'kneboy', sets: [set(45, 10, true), set(45, 10, false), set(45, 10, false)] },
+        { exerciseId: 'intervall-mandag', sets: [set(null, null, false)] },
+      ] },
+      okt2: { id: 'c', workoutId: 'okt2', startedAt: '2027-01-12T17:00:00.000Z', note: '', entries: [
+        { exerciseId: 'bicepscurl', sets: [set(8, 10, true), set(6, 10, false), set(6, 10, false)] },
+      ] },
+    },
+    timers: null,
+    settings: { sound: 'mix', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null },
+  };
+  const s = await freshStore('v1', JSON.stringify(old));
+  const session = s.getSession('a');
+  assert.deepEqual([session.name, session.note, session.entries.map((e) => e.exerciseId)], ['Økt 1', 'Bra', ['oppvarming', 'kneboy', 'intervaller']]);
+  const draft = s.getDraft('okt1');
+  assert.deepEqual([draft.id, draft.note, draft.startedAt], ['b', 'Tung dag', '2027-01-11T17:00:00.000Z']);
+  assert.deepEqual(entryIn(draft, 'kneboy').sets.map((x) => [x.kg, x.done]), [[45, true], [45, false], [45, false]]);
+  assert.equal(entryIn(draft, 'oppvarming').sets[0].done, true);
+  assert.equal(entryIn(draft, 'intervaller'), undefined);
+  assert.deepEqual(entryIn(s.getDraft('okt2'), 'bicepscurl').sets.map((x) => [x.kg, x.done]), [[8, true], [8, false], [8, false]]);
+  assert.deepEqual(s.getSettings(), { sound: true, planStart: '2027-01-03T23:00:00.000Z', lastBackup: null });
+  assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
+  s.setSettings({});
+  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 2);
 });
 
 test('en økt som fullføres en annen dag, får ikke en varighet på flere døgn', async () => {
@@ -177,7 +270,7 @@ test('full telefon meldes fra om, også når funksjonen returnerer noe annet', a
 
 test('ødelagt lagring tas vare på før den overskrives, og bare første gang', async () => {
   const s = await freshStore('odelagt', '{"version":1,"sessions":[{');
-  s.setSettings({ sound: 'off' });
+  s.setSettings({ sound: false });
   assert.equal(mem.get('gympartner.berget'), '{"version":1,"sessions":[{');
   mem.set('gympartner.v1', 'noe annet');
   await import('../js/store.js?odelagt2');

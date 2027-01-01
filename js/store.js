@@ -1,33 +1,43 @@
 // All lagring. Dataene ligger kun på telefonen (localStorage), aldri på en server.
 //
-// Session: { id, workoutId: 'okt1'|'okt2'|'okt3'|'interval', startedAt, endedAt, note, entries, timer? }
-// Entry:   { exerciseId, sets: [{ kg, reps, sec, done }], timerName? }   kg er null ved kroppsvekt
-//          timerName er intervallprogrammet hun kjørte, og finnes bare når intervallene er huket av
-// timer:   { id, name, sec } for intervalløkter som er kjørt alene (workoutId 'interval')
-// Et utkast (draft) har samme form som en session, men uten endedAt.
+// Utkast (økta hun holder på med): { id, workoutId, name, title, day?, footnote?, startedAt, note, parts, entries }
+//   parts:   delene fra øktmalen, uten items
+//   entries: [{ exerciseId, part, sets: [{ kg, reps, sec, done }], reps?, sec?, detail?, tip?, timerId?, timerName? }]
+//            part er indeksen i parts, reps og sec er planen [fra, til], kg er null ved egenvekt.
+//            Et utkast er selvstendig: endrer hun det, endres ikke øktmalen, og omvendt.
+//            Samme øvelse finnes høyst én gang i en økt.
+// Session (fullført): { id, workoutId, name, title, startedAt, endedAt, note, entries: [{ exerciseId, sets, timerName? }], timer? }
+//   timerName er intervallprogrammet hun kjørte. timer { id, name, sec } finnes når workoutId er 'interval' (kjørt alene).
 
+import { LIBRARY } from './data/exercises.js';
 import { PRESETS } from './data/presets.js';
-import { PLAN_WEEKS, exercisesOf, getWorkout } from './data/program.js';
+import { FREE_WORKOUT, PLAN_WEEKS, WORKOUTS } from './data/program.js';
 
-const KEY = 'gympartner.v1';
+const KEY = 'gympartner.v1'; // nøkkelen er uendret selv om formatet er versjon 2
 const RESCUE_KEY = 'gympartner.berget';
+const VERSION = 2;
 const listeners = new Set();
 const empty = () => ({
-  version: 1,
+  version: VERSION,
   sessions: [],
   drafts: {},
-  timers: null, // null = standardoppsettet fra PRESETS
-  settings: { sound: 'always', planStart: null, lastBackup: null },
+  workouts: null, // null = WORKOUTS uendret
+  exercises: [], // øvelser hun har laget selv
+  timers: null, // null = PRESETS uendret
+  settings: { sound: true, planStart: null, lastBackup: null },
 });
 
-let state = load();
+const clone = (x) => structuredClone(x);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+let state; // leses inn nederst, når alt under er definert
 
 function load() {
   try {
     const text = localStorage.getItem(KEY);
     try {
       const raw = JSON.parse(text);
-      if (raw?.version === 1) return normalize(raw);
+      if (raw?.version === 1 || raw?.version === VERSION) return normalize(raw);
     } catch { /* ødelagt */ }
     // Første lagring overskriver det vi ikke kunne lese, så ta vare på det først.
     if (text && !localStorage.getItem(RESCUE_KEY)) localStorage.setItem(RESCUE_KEY, text);
@@ -37,7 +47,43 @@ function load() {
 
 function normalize(raw) {
   const base = empty();
-  return { ...base, ...raw, settings: { ...base.settings, ...raw.settings } };
+  const data = raw.version === 1 ? fromV1(raw) : raw;
+  return { ...base, ...data, settings: { ...base.settings, ...data.settings } };
+}
+
+/** Versjon 1 hadde faste økter, egne id-er for oppvarming og intervaller per økt, og lydvalget «Med musikk». */
+function fromV1(raw) {
+  const ids = {
+    'oppvarming-bein': 'oppvarming', 'oppvarming-overkropp': 'oppvarming', 'oppvarming-gange': 'oppvarming',
+    'intervall-mandag': 'intervaller', 'intervall-fredag': 'intervaller',
+  };
+  const titles = { okt1: 'Bein, rygg og intervaller', okt2: 'Overkropp, kjerne og mage', okt3: 'Intervaller og styrke på slutten' };
+  const names = { okt1: 'Økt 1', okt2: 'Økt 2', okt3: 'Økt 3', interval: 'Intervaller' };
+  const rename = (entries) => entries.map((e) => ({ ...e, exerciseId: ids[e.exerciseId] ?? e.exerciseId }));
+  const sessions = raw.sessions.map((s) => ({
+    ...s, name: names[s.workoutId] ?? 'Økt', title: titles[s.workoutId] ?? s.timer?.name ?? 'Økt', entries: rename(s.entries),
+  }));
+  const drafts = {};
+  for (const old of Object.values(raw.drafts ?? {})) {
+    const workout = WORKOUTS.find((w) => w.id === old.workoutId);
+    if (!workout) continue;
+    const draft = draftOf(workout, sessions, old.id);
+    const entries = rename(old.entries);
+    for (const e of draft.entries) {
+      const { sets, timerName } = entries.find((x) => x.exerciseId === e.exerciseId) ?? e;
+      Object.assign(e, { sets }, timerName && { timerName });
+    }
+    // Intervallene er tatt ut av økt 1, men har hun alt løpt dem, skal de være med.
+    const extra = entries.filter((e) => e.sets.some((x) => x.done) && !draft.entries.some((d) => d.exerciseId === e.exerciseId));
+    draft.entries.push(...extra.map((e) => ({ ...e, part: 0 })));
+    drafts[old.workoutId] = evenRounds({ ...draft, startedAt: old.startedAt, note: old.note });
+  }
+  const { sound, ...settings } = raw.settings ?? {};
+  return {
+    ...raw, version: VERSION, sessions, drafts,
+    timers: raw.timers?.filter((t) => t.id !== 'mandag') ?? null,
+    settings: { ...settings, sound: sound !== 'off' },
+  };
 }
 
 let saved = true;
@@ -57,8 +103,80 @@ export function subscribe(fn) {
   return () => listeners.delete(fn);
 }
 
-const clone = (x) => structuredClone(x);
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// ---------- Øvelser ----------
+
+/** Alle øvelser hun kan velge mellom: biblioteket og hennes egne. */
+export const getExercises = () => clone([...LIBRARY, ...state.exercises.filter((e) => !e.deleted)]);
+
+/** Finner alltid noe, også for slettede øvelser som ligger i historikken. */
+export const getExercise = (id) => clone(LIBRARY.find((e) => e.id === id) ?? state.exercises.find((e) => e.id === id))
+  ?? { id, name: 'Ukjent øvelse', type: 'optional', move: null, group: 'Annet', muscles: '', gear: '' };
+
+/** Egen øvelse: { id?, name, type, group, each? }. Returnerer øvelsen. */
+export function saveExercise(exercise) {
+  const e = { move: null, muscles: '', gear: '', ...clone(exercise), id: exercise.id ?? uid() };
+  state.exercises = [...state.exercises.filter((x) => x.id !== e.id), e];
+  commit();
+  return e;
+}
+
+export const isOwnExercise = (id) => state.exercises.some((e) => e.id === id);
+
+/** Skjules fra valglistene, men beholder navnet i historikken. */
+export function deleteExercise(id) {
+  state.exercises = state.exercises.map((e) => (e.id === id ? { ...e, deleted: true } : e));
+  return commit();
+}
+
+/** Øvelser som trener det samme. For egne øvelser: samme muskelgruppe. */
+export function alternativesTo(id) {
+  const ex = getExercise(id);
+  return getExercises().filter((e) => e.id !== id && isLogged(e)
+    && (ex.move && e.move ? e.move === ex.move : e.group === ex.group));
+}
+
+/** Øvelser med tall per sett, i motsetning til dem som bare hukes av. */
+export const isLogged = (exercise) => ['weight', 'optional', 'time'].includes(exercise.type);
+
+// ---------- Øktmaler ----------
+
+export const getWorkouts = () => clone(state.workouts ?? WORKOUTS);
+export const getWorkout = (id) => (id === FREE_WORKOUT.id ? clone(FREE_WORKOUT) : getWorkouts().find((w) => w.id === id));
+
+/** Ny mal uten id får en; finnes id-en fra før, erstattes den på sin plass. Returnerer malen. */
+export function saveWorkout(workout) {
+  const w = { ...clone(workout), id: workout.id ?? uid() };
+  const list = getWorkouts();
+  const i = list.findIndex((x) => x.id === w.id);
+  if (i >= 0) list[i] = w; else list.push(w);
+  state.workouts = list;
+  commit();
+  return w;
+}
+
+/** Setter hele listen: rekkefølge, sletting og angring. */
+export function setWorkouts(list) {
+  state.workouts = clone(list);
+  return commit();
+}
+
+/** Malen slik utkastet ser ut nå, for «bruk endringene neste gang også». */
+export function workoutFrom(draft) {
+  const { workoutId: id, name, title, day, footnote } = draft;
+  const items = (i) => draft.entries.filter((e) => e.part === i)
+    .map(({ exerciseId, sets, reps, sec, detail, tip, timerId }) => ({ exerciseId, sets: sets.length, reps, sec, detail, tip, timerId }));
+  return tidy({ id, name, title, day, footnote, parts: draft.parts.map((p, i) => ({ ...p, items: items(i) })) });
+}
+
+/** Har hun lagt til, fjernet, byttet eller flyttet øvelser eller sett i forhold til malen? */
+export function differsFromWorkout(draft) {
+  const workout = getWorkout(draft.workoutId);
+  const shape = (w) => JSON.stringify(w.parts.map((p) => [p.title, p.items.map((x) => [x.exerciseId, x.sets, x.timerId])]));
+  return Boolean(workout) && shape(workoutFrom(draft)) !== shape(tidy(workout));
+}
+
+/** Uten undefined-felter. */
+const tidy = (x) => JSON.parse(JSON.stringify(x));
 
 // ---------- Økter ----------
 
@@ -82,10 +200,10 @@ export function restoreSession(session) {
   return commit();
 }
 
-/** Intervalløkt kjørt alene, utenom økt 1–3. */
+/** Intervalløkt kjørt alene, utenom en treningsøkt. */
 export function addIntervalSession({ timerId, name, sec, startedAt }) {
   const session = {
-    id: uid(), workoutId: 'interval', startedAt, endedAt: new Date().toISOString(),
+    id: uid(), workoutId: 'interval', name: 'Intervaller', title: name, startedAt, endedAt: new Date().toISOString(),
     note: '', entries: [], timer: { id: timerId, name, sec },
   };
   state.sessions.push(session);
@@ -96,9 +214,11 @@ export function addIntervalSession({ timerId, name, sec, startedAt }) {
 // ---------- Forhåndsutfylling og utkast ----------
 
 /** Forrige registrering av øvelsen. Helst fra samme økt, ellers fra en annen økt med samme øvelse. */
-export function lastEntry(exerciseId, workoutId) {
+export const lastEntry = (exerciseId, workoutId) => clone(lastIn(state.sessions, exerciseId, workoutId));
+
+function lastIn(sessions, exerciseId, workoutId) {
   let fallback = null;
-  for (const s of getSessions()) {
+  for (const s of [...sessions].sort((a, b) => b.startedAt.localeCompare(a.startedAt))) {
     const entry = s.entries.find((e) => e.exerciseId === exerciseId && e.sets.some((x) => x.done));
     if (!entry) continue;
     const hit = { ...entry, sets: entry.sets.filter((x) => x.done), startedAt: s.startedAt, workoutId: s.workoutId };
@@ -114,42 +234,76 @@ const nextId = {};
 /** Id-en til utkastet hun holder på med, eller til det neste hvis hun ikke har begynt. */
 export const draftId = (workoutId) => state.drafts[workoutId]?.id ?? (nextId[workoutId] ??= uid());
 
-/** Nytt utkast, forhåndsutfylt med det hun hadde sist. Lagres ikke før saveDraft. */
-export function buildDraft(workoutId) {
-  const entries = exercisesOf(getWorkout(workoutId)).map((ex) => {
-    if (ex.type === 'check' || ex.type === 'interval') {
-      return { exerciseId: ex.id, sets: [{ kg: null, reps: null, sec: null, done: false }] };
-    }
-    const last = lastEntry(ex.id, workoutId);
-    const sameWorkout = last?.workoutId === workoutId;
-    // Minst så mange sett som planen sier, også om hun hoppet over noen sist.
-    const count = sameWorkout ? Math.max(last.sets.length, ex.sets) : ex.sets;
-    const sets = Array.from({ length: count }, (_, i) => {
-      const prev = last?.sets[Math.min(i, last.sets.length - 1)];
-      return {
-        kg: prev?.kg ?? null,
-        // Fra en annen økt hentes bare vekten: antall reps følger denne øktas plan.
-        reps: ex.type === 'time' ? null : (sameWorkout ? prev?.reps : null) ?? ex.reps,
-        sec: ex.type === 'time' ? prev?.sec ?? ex.sec : null,
-        done: false,
-      };
-    });
-    return { exerciseId: ex.id, sets };
-  });
-  return evenRounds({ id: (nextId[workoutId] ??= uid()), workoutId, startedAt: new Date().toISOString(), note: '', entries });
+/** Nytt utkast fra malen, forhåndsutfylt med det hun hadde sist. Lagres ikke før saveDraft. */
+export const buildDraft = (workoutId) => draftOf(getWorkout(workoutId), state.sessions, (nextId[workoutId] ??= uid()));
+
+function draftOf({ id: workoutId, parts, ...workout }, sessions, id) {
+  const entries = parts.flatMap(({ items }, part) => items.map((item) => entryOf(item, part, sessions, workoutId)));
+  return evenRounds(tidy({
+    ...workout, id, workoutId, startedAt: new Date().toISOString(), note: '',
+    parts: parts.map(({ items, ...part }) => part), entries,
+  }));
 }
 
-/** Gir alle øvelsene i en sirkel like mange runder, også når hun hoppet over noe sist. */
+/** Forhåndsutfylt øvelse til et utkast, for når hun legger til eller bytter øvelse underveis. */
+export const buildEntry = (item, part, workoutId) => tidy(entryOf(item, part, state.sessions, workoutId));
+
+function entryOf(item, part, sessions, workoutId) {
+  const { sets: count, ...plan } = item;
+  const ex = getExercise(item.exerciseId);
+  const empty = { kg: null, reps: null, sec: null, done: false };
+  if (!isLogged(ex)) return { ...plan, part, sets: [empty] };
+  const last = lastIn(sessions, ex.id, workoutId);
+  const sameWorkout = last?.workoutId === workoutId;
+  const sets = Array.from({ length: count }, (_, i) => {
+    const prev = last?.sets[Math.min(i, last.sets.length - 1)];
+    return ex.type === 'time'
+      ? { ...empty, sec: prev?.sec ?? item.sec?.[0] ?? 30 }
+      // Fra en annen økt hentes bare vekten: antall reps følger denne øktas plan.
+      : { ...empty, kg: prev?.kg ?? null, reps: (sameWorkout ? prev.reps : null) ?? item.reps?.[0] ?? 10 };
+  });
+  return { ...plan, part, sets };
+}
+
+/** Standardplanen for en øvelse hun legger til. Som alternativ arver den planen fra øvelsen den erstatter. */
+export function defaultItem(exerciseId, like) {
+  const ex = getExercise(exerciseId);
+  if (!isLogged(ex)) return { exerciseId, sets: 1 };
+  const range = ex.type === 'time' ? { sec: like?.sec ?? [30, 30] } : { reps: like?.reps ?? [10, 10] };
+  return { exerciseId, sets: like?.sets ?? 3, ...range };
+}
+
+/** «3 × 10–12», «3 × 10 per bein», «2 × 40 sek». Følger alltid antallet sett som er der nå. */
+export function targetText({ exerciseId, sets, reps, sec }) {
+  const ex = getExercise(exerciseId);
+  if (!isLogged(ex)) return '';
+  const range = (ex.type === 'time' ? sec : reps) ?? [];
+  const text = [...new Set(range)].join('–');
+  const count = Array.isArray(sets) ? sets.length : sets;
+  return [text ? `${count} × ${text}` : `${count} sett`, text && ex.type === 'time' && 'sek', ex.each && `per ${ex.each}`].filter(Boolean).join(' ');
+}
+
+/** I en sirkel har alle øvelsene like mange runder, og samme vekt og reps i hver runde (den første gjelder). */
 export function evenRounds(draft) {
-  for (const part of getWorkout(draft.workoutId).parts.filter((p) => p.rounds)) {
-    const lists = part.exercises.map((ex) => draft.entries.find((e) => e.exerciseId === ex.id).sets);
-    const rounds = Math.max(...lists.map((sets) => sets.length));
-    lists.forEach((sets) => { while (sets.length < rounds) sets.push({ ...sets.at(-1), done: false }); });
-  }
+  draft.parts.forEach((part, i) => {
+    const lists = part.rounds ? draft.entries.filter((e) => e.part === i).map((e) => e.sets) : [];
+    const rounds = Math.max(0, ...lists.map((sets) => sets.length));
+    for (const sets of lists) {
+      const { kg, reps, sec } = sets[0];
+      while (sets.length < rounds) sets.push({ done: false });
+      sets.forEach((s) => Object.assign(s, { kg, reps, sec }));
+    }
+  });
   return draft;
 }
 
 export const getDraft = (workoutId) => clone(state.drafts[workoutId] ?? null);
+
+/** Utkastet slik det er nå, eller slik det blir hvis hun ikke har begynt. */
+export const currentDraft = (workoutId) => getDraft(workoutId) ?? buildDraft(workoutId);
+
+/** Påbegynte økter, nyeste først. */
+export const getDrafts = () => clone(Object.values(state.drafts)).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
 /** Med `fresh` (et urørt utkast) lagres ikke et utkast der hun har angret alt, så det ikke maser senere. */
 export function saveDraft(draft, fresh) {
@@ -175,7 +329,7 @@ export function discardDraft(workoutId) {
 
 /**
  * Huker av det timeren har dekket. id kommer fra draftId() da timeren startet: er økta fullført siden,
- * føres det på den, og er den forkastet, skjer ingenting. marks: [{ exerciseId, set, timerName? }]
+ * føres det på den, og er den forkastet, skjer ingenting. marks: [{ exerciseId, set, sec?, timerName? }]
  * Returnerer hvor mange sett som er huket av.
  */
 export function markDraftDone(workoutId, id, marks) {
@@ -183,11 +337,10 @@ export function markDraftDone(workoutId, id, marks) {
   if (!marks.length || (!session && draftId(workoutId) !== id)) return 0;
   const target = session ?? state.drafts[workoutId] ?? (state.drafts[workoutId] = buildDraft(workoutId));
   let count = 0;
-  for (const { exerciseId, set, timerName } of marks) {
+  for (const { exerciseId, set, sec = null, timerName } of marks) {
     let entry = target.entries.find((e) => e.exerciseId === exerciseId);
     if (session) { // en fullført økt har bare settene som er gjort
       if (!entry) target.entries.push(entry = { exerciseId, sets: [] });
-      const { sec = null } = exercisesOf(getWorkout(workoutId)).find((ex) => ex.id === exerciseId);
       while (entry.sets.length <= set) entry.sets.push({ kg: null, reps: null, sec, done: true });
     }
     if (!entry?.sets[set]) continue; // timeren har flere runder enn økta
@@ -203,12 +356,13 @@ export function markDraftDone(workoutId, id, marks) {
 export function finishDraft(workoutId) {
   const draft = getDraft(workoutId);
   const entries = draft.entries
-    .map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) }))
+    .map(({ exerciseId, sets, timerName }) => tidy({ exerciseId, sets: sets.filter((s) => s.done), timerName }))
     .filter((e) => e.sets.length);
   const now = new Date();
   const today = new Date(draft.startedAt).toDateString() === now.toDateString();
   // Fullføres den en annen dag, er varigheten ukjent.
-  const session = { ...draft, entries, endedAt: today ? now.toISOString() : draft.startedAt };
+  const { id, name, title, startedAt, note } = draft;
+  const session = { id, workoutId, name, title, startedAt, endedAt: today ? now.toISOString() : startedAt, note, entries };
   state.sessions.push(session);
   closeDraft(workoutId);
   if (!state.settings.planStart) state.settings.planStart = mondayOf(new Date(session.startedAt)).toISOString();
@@ -216,12 +370,11 @@ export function finishDraft(workoutId) {
   return clone(session);
 }
 
-/** Økta hun trolig skal ta nå: en påbegynt, ellers den som følger etter forrige. */
+/** Økta som følger etter den hun tok sist, i rekkefølgen malene ligger. */
 export function nextWorkoutId() {
-  const draft = Object.values(state.drafts).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-  if (draft) return draft.workoutId;
-  const last = getSessions().find((s) => s.workoutId !== 'interval');
-  return { okt1: 'okt2', okt2: 'okt3', okt3: 'okt1' }[last?.workoutId] ?? 'okt1';
+  const ids = getWorkouts().map((w) => w.id);
+  const last = getSessions().find((s) => ids.includes(s.workoutId));
+  return ids[(ids.indexOf(last?.workoutId) + 1) % ids.length] ?? null;
 }
 
 /** Alle registreringer av en øvelse, eldste først: [{ sessionId, workoutId, startedAt, sets }] */
@@ -291,7 +444,7 @@ export function checkBackup(text) {
   try { raw = JSON.parse(text); } catch { throw new Error('Filen kunne ikke leses. Velg en sikkerhetskopi fra Gympartner.'); }
   const validSession = (s) => s && typeof s.id === 'string' && typeof s.startedAt === 'string'
     && Array.isArray(s.entries) && s.entries.every((e) => Array.isArray(e?.sets));
-  if (raw?.app !== 'gympartner' || raw.version !== 1 || !Array.isArray(raw.sessions) || !raw.sessions.every(validSession)) {
+  if (raw?.app !== 'gympartner' || ![1, VERSION].includes(raw.version) || !Array.isArray(raw.sessions) || !raw.sessions.every(validSession)) {
     throw new Error('Dette er ikke en sikkerhetskopi fra Gympartner.');
   }
   return raw;
@@ -304,3 +457,5 @@ export function importData(text) {
   commit();
   return state.sessions.length;
 }
+
+state = load();

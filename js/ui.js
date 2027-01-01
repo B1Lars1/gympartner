@@ -15,6 +15,10 @@ export function h(tag, props, ...children) {
 }
 
 const PATHS = {
+  dumbbell: '<path d="M8 12h8M8 6.5v11M5 9v6M16 6.5v11M19 9v6M3 12h2M19 12h2"/>',
+  swap: '<path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/>',
+  figure: '<circle cx="12" cy="5" r="2.2"/><path d="M12 8.5v6M6.5 10.5L12 9.5l5.5 1M12 14.5L8.5 20.5M12 14.5l3.5 6"/>',
+  drag: '<path d="M5 9h14M5 15h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',

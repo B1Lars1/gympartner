@@ -1,19 +1,20 @@
 // App-skall: faner, ruting og oppdatering.
 //
-// Ruter (hash): #okt1 #okt2 #okt3  #timer  #timer-<timerId>[~<workoutId>]  #statistikk  #logg-<sessionId>
+// Ruter (hash):
+//   #hjem  #ny (velg økt)  #okt-<workoutId>  #rediger-<workoutId>  #rediger-ny
+//   #timer  #timer-<timerId>[~<workoutId>]  #statistikk  #logg-<sessionId>
 // En side er en funksjon (root, param) som fyller root, og kan returnere en oppryddingsfunksjon.
 
+import { homePage, pickPage } from './pages/home.js';
+import { editPage } from './pages/edit.js';
 import { workoutPage, sessionPage } from './pages/workout.js';
 import { timerPage } from './pages/timer.js';
 import { statsPage } from './pages/stats.js';
-import { nextWorkoutId } from './store.js';
 import { run } from './timer/engine.js';
 import { h, icon, toast } from './ui.js';
 
 const TABS = [
-  { id: 'okt1', label: 'Økt 1', glyph: () => h('span', { class: 'tab-n', 'aria-hidden': 'true' }, '1') },
-  { id: 'okt2', label: 'Økt 2', glyph: () => h('span', { class: 'tab-n', 'aria-hidden': 'true' }, '2') },
-  { id: 'okt3', label: 'Økt 3', glyph: () => h('span', { class: 'tab-n', 'aria-hidden': 'true' }, '3') },
+  { id: 'hjem', label: 'Trening', glyph: () => icon('dumbbell') },
   { id: 'timer', label: 'Intervaller', glyph: () => icon('timer') },
   { id: 'statistikk', label: 'Statistikk', glyph: () => icon('chart') },
 ];
@@ -26,16 +27,21 @@ let cleanup;
 
 function resolve() {
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (/^okt[123]$/.test(hash)) return { tab: hash, page: workoutPage, param: hash };
-  if (hash === 'timer' || hash.startsWith('timer-')) return { tab: 'timer', page: timerPage, param: hash.slice(6) || null };
-  if (hash === 'statistikk') return { tab: 'statistikk', page: statsPage };
-  if (hash.startsWith('logg-')) return { tab: 'statistikk', page: sessionPage, param: hash.slice(5) };
-  return null;
+  const [, name, param = null] = hash.match(/^([a-z]+)(?:-(.+))?$/) ?? [];
+  return {
+    hjem: { tab: 'hjem', page: homePage },
+    ny: { tab: 'hjem', page: pickPage },
+    okt: { tab: 'hjem', page: workoutPage, param },
+    rediger: { tab: 'hjem', page: editPage, param },
+    timer: { tab: 'timer', page: timerPage, param },
+    statistikk: { tab: 'statistikk', page: statsPage },
+    logg: { tab: 'statistikk', page: sessionPage, param },
+  }[name];
 }
 
 function render() {
   const route = resolve();
-  if (!route) { location.replace(`#${nextWorkoutId()}`); return; }
+  if (!route) { location.replace('#hjem'); return; }
   cleanup?.();
   document.body.classList.remove('immersive');
   document.querySelectorAll('dialog.sheet').forEach((d) => d.close());
