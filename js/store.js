@@ -1,7 +1,8 @@
 // All lagring. Dataene ligger kun på telefonen (localStorage), aldri på en server.
 //
 // Session: { id, workoutId: 'okt1'|'okt2'|'okt3'|'interval', startedAt, endedAt, note, entries, timer? }
-// Entry:   { exerciseId, sets: [{ kg, reps, sec, done }] }   kg er null ved kroppsvekt
+// Entry:   { exerciseId, sets: [{ kg, reps, sec, done }], timerName? }   kg er null ved kroppsvekt
+//          timerName er intervallprogrammet hun kjørte, og finnes bare når intervallene er huket av
 // timer:   { id, name, sec } for intervalløkter som er kjørt alene (workoutId 'interval')
 // Et utkast (draft) har samme form som en session, men uten endedAt.
 
@@ -9,6 +10,7 @@ import { PRESETS } from './data/presets.js';
 import { PLAN_WEEKS, exercisesOf, getWorkout } from './data/program.js';
 
 const KEY = 'gympartner.v1';
+const RESCUE_KEY = 'gympartner.berget';
 const listeners = new Set();
 const empty = () => ({
   version: 1,
@@ -22,9 +24,14 @@ let state = load();
 
 function load() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    if (raw?.version === 1) return normalize(raw);
-  } catch { /* utilgjengelig eller ødelagt lagring: start tomt */ }
+    const text = localStorage.getItem(KEY);
+    try {
+      const raw = JSON.parse(text);
+      if (raw?.version === 1) return normalize(raw);
+    } catch { /* ødelagt */ }
+    // Første lagring overskriver det vi ikke kunne lese, så ta vare på det først.
+    if (text && !localStorage.getItem(RESCUE_KEY)) localStorage.setItem(RESCUE_KEY, text);
+  } catch { /* utilgjengelig lagring: start tomt */ }
   return empty();
 }
 
@@ -33,14 +40,18 @@ function normalize(raw) {
   return { ...base, ...raw, settings: { ...base.settings, ...raw.settings } };
 }
 
+let saved = true;
+/** Gikk den siste lagringen bra? For funksjonene som returnerer noe annet. */
+export const lastSaveOk = () => saved;
+
 /** Returnerer false hvis telefonen nektet å lagre. */
 function commit() {
-  let ok = true;
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { ok = false; }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); saved = true; } catch { saved = false; }
   listeners.forEach((fn) => fn(state));
-  return ok;
+  return saved;
 }
 
+/** Kalles etter hver endring, også dem siden selv gjør. */
 export function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -97,6 +108,12 @@ export function lastEntry(exerciseId, workoutId) {
   return fallback;
 }
 
+// Id-en neste utkast får, per økt. Slik kan timeren vise til et utkast som ikke er lagret ennå.
+const nextId = {};
+
+/** Id-en til utkastet hun holder på med, eller til det neste hvis hun ikke har begynt. */
+export const draftId = (workoutId) => state.drafts[workoutId]?.id ?? (nextId[workoutId] ??= uid());
+
 /** Nytt utkast, forhåndsutfylt med det hun hadde sist. Lagres ikke før saveDraft. */
 export function buildDraft(workoutId) {
   const entries = exercisesOf(getWorkout(workoutId)).map((ex) => {
@@ -119,37 +136,81 @@ export function buildDraft(workoutId) {
     });
     return { exerciseId: ex.id, sets };
   });
-  return { id: uid(), workoutId, startedAt: new Date().toISOString(), note: '', entries };
+  return evenRounds({ id: (nextId[workoutId] ??= uid()), workoutId, startedAt: new Date().toISOString(), note: '', entries });
+}
+
+/** Gir alle øvelsene i en sirkel like mange runder, også når hun hoppet over noe sist. */
+export function evenRounds(draft) {
+  for (const part of getWorkout(draft.workoutId).parts.filter((p) => p.rounds)) {
+    const lists = part.exercises.map((ex) => draft.entries.find((e) => e.exerciseId === ex.id).sets);
+    const rounds = Math.max(...lists.map((sets) => sets.length));
+    lists.forEach((sets) => { while (sets.length < rounds) sets.push({ ...sets.at(-1), done: false }); });
+  }
+  return draft;
 }
 
 export const getDraft = (workoutId) => clone(state.drafts[workoutId] ?? null);
 
-export function saveDraft(draft) {
-  state.drafts[draft.workoutId] = clone(draft);
+/** Med `fresh` (et urørt utkast) lagres ikke et utkast der hun har angret alt, så det ikke maser senere. */
+export function saveDraft(draft, fresh) {
+  if (fresh && !draft.note.trim() && JSON.stringify(draft.entries) === JSON.stringify(fresh.entries)) {
+    delete state.drafts[draft.workoutId];
+    nextId[draft.workoutId] = draft.id;
+  } else {
+    state.drafts[draft.workoutId] = clone(draft);
+  }
   return commit();
+}
+
+/** Utkastet er ute av verden. Det neste får ny id. */
+function closeDraft(workoutId) {
+  delete state.drafts[workoutId];
+  delete nextId[workoutId];
 }
 
 export function discardDraft(workoutId) {
-  delete state.drafts[workoutId];
+  closeDraft(workoutId);
   return commit();
 }
 
-/** Huker av en intervall-øvelse, f.eks. når timeren startet fra økta er ferdig. */
-export function markDraftDone(workoutId, exerciseId) {
-  const draft = getDraft(workoutId) ?? buildDraft(workoutId);
-  draft.entries.find((e) => e.exerciseId === exerciseId).sets.forEach((s) => { s.done = true; });
-  return saveDraft(draft);
+/**
+ * Huker av det timeren har dekket. id kommer fra draftId() da timeren startet: er økta fullført siden,
+ * føres det på den, og er den forkastet, skjer ingenting. marks: [{ exerciseId, set, timerName? }]
+ * Returnerer hvor mange sett som er huket av.
+ */
+export function markDraftDone(workoutId, id, marks) {
+  const session = state.sessions.find((s) => s.id === id);
+  if (!marks.length || (!session && draftId(workoutId) !== id)) return 0;
+  const target = session ?? state.drafts[workoutId] ?? (state.drafts[workoutId] = buildDraft(workoutId));
+  let count = 0;
+  for (const { exerciseId, set, timerName } of marks) {
+    let entry = target.entries.find((e) => e.exerciseId === exerciseId);
+    if (session) { // en fullført økt har bare settene som er gjort
+      if (!entry) target.entries.push(entry = { exerciseId, sets: [] });
+      const { sec = null } = exercisesOf(getWorkout(workoutId)).find((ex) => ex.id === exerciseId);
+      while (entry.sets.length <= set) entry.sets.push({ kg: null, reps: null, sec, done: true });
+    }
+    if (!entry?.sets[set]) continue; // timeren har flere runder enn økta
+    entry.sets[set].done = true;
+    if (timerName) entry.timerName = timerName;
+    count++;
+  }
+  commit();
+  return count;
 }
 
-/** Lagrer utkastet som fullført økt. Sett som ikke er huket av blir ikke med, med mindre includeAll. */
-export function finishDraft(workoutId, { includeAll = false } = {}) {
+/** Lagrer utkastet som fullført økt. Sett som ikke er huket av, blir ikke med. */
+export function finishDraft(workoutId) {
   const draft = getDraft(workoutId);
   const entries = draft.entries
-    .map((e) => ({ ...e, sets: e.sets.filter((s) => includeAll || s.done).map((s) => ({ ...s, done: true })) }))
+    .map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) }))
     .filter((e) => e.sets.length);
-  const session = { ...draft, entries, endedAt: new Date().toISOString() };
+  const now = new Date();
+  const today = new Date(draft.startedAt).toDateString() === now.toDateString();
+  // Fullføres den en annen dag, er varigheten ukjent.
+  const session = { ...draft, entries, endedAt: today ? now.toISOString() : draft.startedAt };
   state.sessions.push(session);
-  delete state.drafts[workoutId];
+  closeDraft(workoutId);
   if (!state.settings.planStart) state.settings.planStart = mondayOf(new Date(session.startedAt)).toISOString();
   commit();
   return clone(session);
@@ -224,8 +285,8 @@ export function setSettings(patch) {
 
 export const exportData = () => JSON.stringify({ app: 'gympartner', ...state }, null, 2);
 
-/** Erstatter alt innhold. Kaster Error med norsk melding hvis filen ikke er gyldig. */
-export function importData(text) {
+/** Leser en sikkerhetskopi uten å endre noe. Kaster Error med norsk melding hvis filen ikke er gyldig. */
+export function checkBackup(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error('Filen kunne ikke leses. Velg en sikkerhetskopi fra Gympartner.'); }
   const validSession = (s) => s && typeof s.id === 'string' && typeof s.startedAt === 'string'
@@ -233,7 +294,12 @@ export function importData(text) {
   if (raw?.app !== 'gympartner' || raw.version !== 1 || !Array.isArray(raw.sessions) || !raw.sessions.every(validSession)) {
     throw new Error('Dette er ikke en sikkerhetskopi fra Gympartner.');
   }
-  const { app, ...data } = raw;
+  return raw;
+}
+
+/** Erstatter alt innhold. Kaster samme feil som checkBackup. */
+export function importData(text) {
+  const { app, ...data } = checkBackup(text);
   state = normalize(data);
   commit();
   return state.sessions.length;

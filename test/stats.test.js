@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+globalThis.addEventListener = () => {};
 const stats = await import('../js/pages/stats.js');
 const { getTracked } = await import('../js/data/program.js');
 
@@ -65,6 +66,17 @@ test('mål: kg, bare kroppsvekt og tid', () => {
 test('sett og kg per økt teller ikke oppvarming', () => {
   const s = session('a', 'okt1', at(2027, 1, 4), [entry('oppvarming-bein', [null, null]), entry('kneboy', [40, 10], [40, 10]), entry('utfall', [5, 10])]);
   assert.deepEqual(stats.sessionTotals(s), { sets: 3, kg: 900 });
+});
+
+test('historikklinja sier hva hun gjorde, aldri «0 sett»', () => {
+  const of = (...entries) => stats.sessionSummary(session('a', 'okt3', at(2027, 1, 8), entries));
+  const warmup = entry('oppvarming-gange', [null, null]);
+  const interval = entry('intervall-fredag', [null, null]);
+  assert.equal(of(warmup, interval), 'Intervaller');
+  assert.equal(of(warmup, { ...interval, timerName: 'Pyramide' }), 'Pyramide');
+  assert.equal(of(interval, entry('kneboy', [40, 8], [40, 8])), 'Intervaller · 2 sett · 640 kg løftet');
+  assert.equal(of(warmup, entry('toying', [null, null])), 'Oppvarming · Nedtrapping og tøying');
+  assert.equal(of(), 'Ingen øvelser ført');
 });
 
 test('aksen dekker verdiene med høyst tre runde streker', () => {

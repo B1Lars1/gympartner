@@ -7,6 +7,7 @@ import { workoutPage, sessionPage } from './pages/workout.js';
 import { timerPage } from './pages/timer.js';
 import { statsPage } from './pages/stats.js';
 import { nextWorkoutId } from './store.js';
+import { run } from './timer/engine.js';
 import { h, icon, toast } from './ui.js';
 
 const TABS = [
@@ -63,11 +64,24 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     location.reload();
   });
   navigator.serviceWorker.register('sw.js').then((reg) => {
-    const offer = (worker) => toast('Ny versjon er klar', { label: 'Oppdater', onclick: () => worker.postMessage('skipWaiting') }, 15000);
-    if (reg.waiting && hadController) offer(reg.waiting);
-    reg.addEventListener('updatefound', () => {
-      const worker = reg.installing;
-      worker.addEventListener('statechange', () => { if (worker.state === 'installed' && hadController) offer(worker); });
+    // Oppdatering laster siden på nytt. Tilby den derfor aldri mens en timer går eller redigeres.
+    let offered = false;
+    const offer = () => {
+      const busy = run.active || location.hash.startsWith('#timer') || document.querySelector('.toast');
+      if (offered || busy || !reg.waiting || !hadController) return;
+      offered = true;
+      toast('Ny versjon er klar', { label: 'Oppdater', onclick: () => reg.waiting?.postMessage('skipWaiting') }, 15000);
+    };
+    offer();
+    window.addEventListener('hashchange', offer);
+    reg.addEventListener('updatefound', () => reg.installing.addEventListener('statechange', offer));
+
+    // iOS holder appen åpen i dagevis, så se etter ny versjon når hun kommer tilbake til den.
+    let checked = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || Date.now() - checked < 36e5) return;
+      checked = Date.now();
+      reg.update().catch(() => {});
     });
   }).catch(() => { /* appen virker uten, bare ikke uten nett */ });
 }

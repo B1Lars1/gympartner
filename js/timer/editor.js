@@ -1,7 +1,7 @@
 // Lag og endre intervalløkter.
 
 import { phasesOf, totalSec } from '../data/presets.js';
-import { saveTimer } from '../store.js';
+import { lastSaveOk, saveTimer } from '../store.js';
 import { clock, h, icon, sheet, toast } from '../ui.js';
 import { wordsFor } from './engine.js';
 
@@ -22,15 +22,19 @@ export function openEditor(route) {
 }
 
 export function copyTimer({ id, ...timer }) {
-  unsaved = { key: 'ny', draft: { ...timer, name: `${timer.name} kopi` }, fresh: true };
+  const draft = { ...timer, name: `${timer.name} kopi` };
+  unsaved = { key: 'ny', original: JSON.stringify(draft), draft, fresh: true };
   openEditor('ny');
 }
 
 export function editorView(root, timer) {
   const key = timer?.id ?? 'ny';
-  const original = JSON.stringify(timer ?? NEW);
-  const kept = unsaved?.key === key && !unsaved.fresh && JSON.stringify(unsaved.draft) !== original;
-  if (unsaved?.key !== key) unsaved = { key, draft: JSON.parse(original) };
+  const changed = () => JSON.stringify(unsaved.draft) !== unsaved.original;
+  const kept = unsaved?.key === key && !unsaved.fresh && changed();
+  if (unsaved?.key !== key || !(unsaved.fresh || kept)) {
+    const original = JSON.stringify(timer ?? NEW);
+    unsaved = { key, original, draft: JSON.parse(original) };
+  }
   delete unsaved.fresh;
   const { draft } = unsaved;
 
@@ -41,7 +45,7 @@ export function editorView(root, timer) {
   };
 
   const cancel = async () => {
-    if (JSON.stringify(draft) !== original) {
+    if (changed()) {
       const choice = await sheet({
         title: 'Forkaste endringene?',
         actions: [
@@ -63,6 +67,7 @@ export function editorView(root, timer) {
     }
     if (totalSec(draft) > MAX_TOTAL) return;
     const saved = saveTimer({ ...draft, name: draft.name.trim(), cycles: draft.cycles.map(cleanCycle) });
+    if (!lastSaveOk()) toast('Telefonen fikk ikke lagret økta. Den blir borte når appen lukkes.', undefined, 7000);
     if (timer) { close(); return; }
     unsaved = null;
     opened = false;

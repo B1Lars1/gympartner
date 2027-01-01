@@ -3,7 +3,7 @@
 import { PRESETS, totalSec } from '../data/presets.js';
 import { WORKOUTS, exercisesOf, getWorkout } from '../data/program.js';
 import {
-  addIntervalSession, deleteTimer, getSettings, getTimer, getTimers, markDraftDone, saveTimer, setSettings,
+  addIntervalSession, deleteTimer, draftId, getSettings, getTimer, getTimers, lastSaveOk, markDraftDone, saveTimer, setSettings,
 } from '../store.js';
 import { playDemo } from '../timer/audio.js';
 import { copyTimer, editorView, openEditor, timeline } from '../timer/editor.js';
@@ -61,7 +61,7 @@ function listView(root) {
 // ---------- Klar til start ----------
 
 const SOUNDS = {
-  always: ['Alltid', 'Høres også på lydløs og med låst skjerm. Stopper musikk fra andre apper.'],
+  always: ['Alltid', 'Høres også på lydløs og med låst skjerm, så lenge volumet er oppe. Stopper musikk fra andre apper.'],
   mix: ['Med musikk', 'Spiller oppå musikken din. Lydløs må være av og skjermen på.'],
   off: ['Uten lyd', 'Ingen signaler, bare visning. Skjermen må være på.'],
 };
@@ -82,7 +82,9 @@ function readyView(root, timer, workout) {
       class: 'btn btn-primary btn-block',
       onclick: () => {
         stopDemo();
-        registered = false;
+        document.querySelector('.toast')?.remove();
+        registered = null;
+        forDraft = workout && draftId(workout.id);
         run.start(timer, { sound: getSettings().sound, workoutId: workout?.id });
         go(location.hash);
       },
@@ -177,6 +179,7 @@ function runView(root) {
     name: h('p', { class: 'run-name', role: 'status' }),
     count: h('p', { class: 'run-count num', role: 'timer' }),
     where: h('p', { class: 'run-where' }),
+    notice: h('p', { class: 'run-next run-notice', role: 'status' }),
     next: h('p', { class: 'run-next' }),
     line: timeline(timer),
     toggle: h('button', { type: 'button', class: 'run-toggle', onclick: () => (run.status === 'paused' ? run.resume() : run.pause()) }),
@@ -188,7 +191,7 @@ function runView(root) {
       h('p', { class: 'run-left' }, el.left, ' igjen')),
     el.line,
     h('div', { class: 'run-main' }, el.name, el.count, el.where),
-    h('div', { class: 'run-foot' }, el.next,
+    h('div', { class: 'run-foot' }, el.notice, el.next,
       h('div', { class: 'run-controls' },
         h('button', { type: 'button', 'aria-label': 'Forrige', onclick: () => run.prev() }, icon('skipPrev')),
         el.toggle,
@@ -232,6 +235,8 @@ function runView(root) {
       el.count.dataset.size = text.length;
     }
     el.left.textContent = clock(left);
+    if (el.notice.textContent !== notice()) el.notice.textContent = notice();
+    el.notice.hidden = !notice();
     marks[index - (run.plan.lead ? 1 : 0)]?.style.setProperty('--done', Math.max(0, (run.time() - phase.start) / phase.sec));
   };
 
@@ -253,17 +258,25 @@ function runView(root) {
 }
 
 function pauseText() {
-  if (run.interrupted) return 'Telefonen stoppet lyden. Trykk på play for å fortsette.';
+  if (run.interrupted) return 'Telefonen stoppet lyden. Trykk på startknappen for å fortsette.';
   if (run.status === 'paused') return 'Satt på pause';
-  if (run.failed) return 'Lyden er begrenset: la skjermen stå på og skru av lydløs.';
   return null;
+}
+
+/** Det hun må ordne på telefonen for at økta skal virke. Uten lydspor må skjermen stå på. */
+function notice() {
+  const mustStayOn = sleepy && run.sound !== 'always';
+  if (run.failed) return mustStayOn ? 'Lyden er begrenset: skru av lydløs og autolås.' : 'Lyden er begrenset: la skjermen stå på og skru av lydløs.';
+  return mustStayOn ? 'Skru av autolås mens du bruker denne.' : '';
 }
 
 async function askStop() {
   const { phase } = run.position();
   const cooling = phase.kind === 'cooldown';
   const { sets, setsTotal } = run.summary();
-  const save = { label: run.workoutId ? 'Avslutt og huk av i økta' : 'Avslutt og lagre', value: 'save' };
+  let saveLabel = 'Avslutt og lagre';
+  if (run.workoutId) saveLabel = coveredPart() ? 'Huk av det som er gjort' : 'Avslutt og huk av i økta';
+  const save = { label: saveLabel, value: 'save' };
   const choice = await sheet({
     title: 'Avslutte nå?',
     body: sets === setsTotal ? 'Alle intervallene er gjort.' : `${sets} av ${setsTotal} ${wordsFor(run.plan.timer).sets} er gjort.`,
@@ -283,27 +296,45 @@ async function askStop() {
 
 // ---------- Ferdig ----------
 
-let registered = false;
+let registered = null; // svaret fra record()
+let forDraft = null; // utkastet timeren ble startet fra, også om det ikke var lagret ennå
 
-/** Øvelsene timeren dekker i økta den ble startet fra. */
-function coveredExercises() {
-  const workout = getWorkout(run.workoutId);
-  if (!workout) return [];
-  const part = workout.parts.find((p) => p.timerId === run.plan.timer.id);
-  return part ? part.exercises : exercisesOf(workout).filter((e) => e.type === 'interval');
-}
+/** Delen av økta timeren går gjennom øvelse for øvelse (mageøkta). */
+const coveredPart = () => getWorkout(run.workoutId)?.parts.find((p) => p.timerId === run.plan.timer.id);
 
-function register() {
-  const { timer } = run.plan;
-  const exercises = coveredExercises();
-  exercises.forEach((e) => markDraftDone(run.workoutId, e.id));
-  if (!exercises.length) {
-    addIntervalSession({ timerId: timer.id, name: timer.name, sec: run.summary().sec, startedAt: run.startedAt });
+/** Settene timeren har dekket, eller en tom liste når den ikke hører til økta. */
+function coveredSets() {
+  const part = coveredPart();
+  if (part) {
+    return run.doneSets().filter(({ set }) => part.exercises[set - 1])
+      .map(({ cycle, set }) => ({ exerciseId: part.exercises[set - 1].id, set: cycle - 1 }));
   }
-  registered = true;
+  const workout = getWorkout(run.workoutId);
+  return workout ? exercisesOf(workout).filter((e) => e.type === 'interval')
+    .map((e) => ({ exerciseId: e.id, set: 0, timerName: run.plan.timer.name })) : [];
 }
 
-run.onfinish = () => { if (run.summary().mostlyDone) register(); };
+/** Fører økta i dagboka og returnerer hva som skjedde, som tekst til henne. */
+function record() {
+  const { timer } = run.plan;
+  const { sec, setsTotal } = run.summary();
+  const part = coveredPart();
+  const marks = coveredSets();
+  const failed = 'Økta ble ikke lagret. Frigjør plass på telefonen.';
+  if (!marks.length) {
+    if (part) return 'Du hoppet over øvelsene, så ingenting er huket av.';
+    addIntervalSession({ timerId: timer.id, name: timer.name, sec, startedAt: run.startedAt });
+    return lastSaveOk() ? 'Lagret i treningsdagboka.' : failed;
+  }
+  const name = getWorkout(run.workoutId).name.toLowerCase();
+  const count = markDraftDone(run.workoutId, forDraft, marks);
+  if (!count) return `Du har forkastet ${name}, så ingenting er huket av.`;
+  if (!lastSaveOk()) return failed;
+  return part && count < setsTotal ? `${count} av ${setsTotal} øvelser er huket av i ${name}.` : `Huket av i ${name}.`;
+}
+
+const register = () => { registered = record(); };
+run.onfinish = () => { if (coveredPart() || run.summary().mostlyDone) register(); };
 
 function leave() {
   const target = run.workoutId ? `#${run.workoutId}` : '#timer';
@@ -315,15 +346,11 @@ function finishView(root) {
   const { timer } = run.plan;
   const workout = getWorkout(run.workoutId);
   const { sec, hard, sets, setsTotal } = run.summary();
-  const saved = () => {
-    if (!registered) return 'Du hoppet over mye, så økta er ikke lagret.';
-    return coveredExercises().length ? `Huket av i ${workout.name.toLowerCase()}.` : 'Lagret i treningsdagboka.';
-  };
-  const note = h('p', { class: 'finish-note', role: 'status' }, saved());
+  const note = h('p', { class: 'finish-note', role: 'status' }, registered ?? 'Du hoppet over mye, så økta er ikke lagret.');
   const late = h('button', {
     type: 'button',
     class: 'btn btn-block finish-late',
-    onclick: () => { register(); note.textContent = saved(); late.remove(); },
+    onclick: () => { register(); note.textContent = registered; late.remove(); },
   }, 'Lagre likevel');
   const fact = (value, label) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value));
 
@@ -346,6 +373,7 @@ function finishView(root) {
 // ---------- Skjermlås og låst skjerm ----------
 
 let wakeLock = null;
+let sleepy = false; // telefonen nekter å holde skjermen på, som Hjem-skjerm-apper før iOS 18.4
 async function keepAwake() {
   if (run.status !== 'running') {
     wakeLock?.release().catch(() => {});
@@ -354,7 +382,8 @@ async function keepAwake() {
     try {
       const lock = await navigator.wakeLock.request('screen');
       if (run.status === 'running' && (!wakeLock || wakeLock.released)) wakeLock = lock; else lock.release();
-    } catch { /* eldre iOS eller strømsparing */ }
+      sleepy = false;
+    } catch { sleepy = true; }
   }
 }
 

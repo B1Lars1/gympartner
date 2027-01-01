@@ -87,11 +87,11 @@ export const WORKOUTS = [
     footnote: 'Teknikk går foran vekt, spesielt på knebøy når du er sliten etter intervallene.',
     parts: [
       {
-        title: 'Intervaller på tredemølle',
+        title: 'Pyramideintervaller på tredemølle',
         plan: true, // ukeplanen (INTERVAL_PLAN) bestemmer hvilken timer
         exercises: [
           { id: 'oppvarming-gange', name: 'Oppvarming', detail: 'Rolig gange', type: 'check', target: '5 min', tip: 'Forbered bein og hjerte/kar' },
-          { id: 'intervall-fredag', name: 'Ukens intervaller', type: 'interval', timerId: 'plan' },
+          { id: 'intervall-fredag', name: 'Ukas intervaller', type: 'interval', timerId: 'plan' },
         ],
       },
       {

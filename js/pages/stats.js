@@ -1,7 +1,7 @@
 // Statistikk: antall økter, fremgang per øvelse, historikk og sikkerhetskopi.
 
-import { exportData, getSessions, getSettings, importData, mondayOf, nextWorkoutId, setSettings } from '../store.js';
-import { TRACKED, getTracked, getWorkout } from '../data/program.js';
+import { checkBackup, exportData, getSessions, getSettings, importData, mondayOf, nextWorkoutId, setSettings } from '../store.js';
+import { TRACKED, exercisesOf, getTracked, getWorkout } from '../data/program.js';
 import { h, icon, sheet, toast, num, clock, dateShort, setText } from '../ui.js';
 
 const PER_WEEK = 3;
@@ -33,7 +33,7 @@ export function countSummary(sessions, now = new Date()) {
     if (weekKey(d) === weekKey(now)) week += 1;
     if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) month += 1;
   }
-  // En uke uten økt ennå bryter ikke rekka før den er over.
+  // Ei uke uten økt ennå bryter ikke rekka før den er over.
   let monday = mondayOf(now);
   if (!weeks.has(monday.getTime())) monday = addDays(monday, -7);
   let streak = 0;
@@ -84,6 +84,21 @@ export function sessionTotals(session) {
   return { sets, kg };
 }
 
+/** Linja under økta i historikken: «Intervaller · 6 sett · 2 153 kg løftet». */
+export function sessionSummary(session) {
+  const exercises = exercisesOf(getWorkout(session.workoutId));
+  const done = session.entries.filter((e) => e.sets.some((s) => s.done))
+    .map((e) => ({ ...exercises.find((x) => x.id === e.exerciseId), timerName: e.timerName }));
+  const { sets, kg } = sessionTotals(session);
+  const parts = [
+    ...done.filter((x) => x.type === 'interval').map((x) => x.timerName ?? 'Intervaller'),
+    sets > 0 && `${num(sets)} sett`,
+    kg > 0 && `${num(Math.round(kg))} kg løftet`,
+  ].filter(Boolean);
+  // Bare oppvarming eller tøying: da nevnes det hun faktisk gjorde.
+  return (parts.length ? parts : done.map((x) => x.name).filter(Boolean)).join(' · ') || 'Ingen øvelser ført';
+}
+
 const difference = (points) => Math.round((points.at(-1).value - points[0].value) * 100) / 100;
 
 /** Høyst tre runde akseverdier som dekker [min, max]. */
@@ -119,6 +134,7 @@ const MEASURES = {
   sec: { label: 'Lengste hold', unit: 'sek' },
 };
 const withUnit = (value, measure) => `${num(value)} ${MEASURES[measure].unit}`;
+const perSide = (exercise, measure) => (exercise.perSide && (measure === 'reps' || measure === 'sec') ? ' per side' : '');
 
 export function changeText(points, measure) {
   const diff = difference(points);
@@ -185,7 +201,7 @@ function weekChart(observer, sessions) {
   const xOf = (i, width) => left + slot(width) * (i + 0.5);
   const yOf = (v) => base - (v / max) * (base - top);
   const readout = h('p', { class: 'week-readout', 'aria-live': 'polite' });
-  const name = (i) => (i === weeks.length - 1 ? 'Denne uken' : `Uken fra ${dayMonth.format(weeks[i].start)}`);
+  const name = (i) => (i === weeks.length - 1 ? 'Denne uka' : `Uka fra ${dayMonth.format(weeks[i].start)}`);
 
   const box = chart(observer, {
     height: H,
@@ -294,8 +310,12 @@ function sparkline(points) {
 // ---------- Siden ----------
 
 // Valgene huskes når hun går til en økt og tilbake igjen.
-const defaults = { exercise: null, workout: null, measure: 'kg', shown: HISTORY_STEP };
+const defaults = { exercise: null, workout: null, measure: 'kg', shown: HISTORY_STEP, scroll: 0 };
 const view = { ...defaults };
+
+// Siden hun kom fra. Lytteren må stå før app.js sin, så den er oppdatert når siden tegnes.
+let from = '';
+addEventListener('hashchange', (e) => { from = e.oldURL; });
 
 const section = (title, sub, ...children) => h('section', { class: 'section' },
   h('div', { class: 'section-head' }, h('h2', {}, title), sub && h('p', {}, sub)), children);
@@ -312,12 +332,12 @@ function countSection(observer, sessions) {
   return h('section', { 'aria-label': 'Antall økter' },
     h('p', { class: 'hero' }, h('strong', { class: 'num' }, num(c.total)), h('span', {}, c.total === 1 ? 'økt fullført' : 'økter fullført')),
     h('dl', { class: 'facts' },
-      fact(c.week, 'Denne uken'),
+      fact(c.week, 'Denne uka'),
       fact(c.month, 'Denne måneden'),
       fact(c.streak, c.streak === 1 ? 'Uke på rad' : 'Uker på rad')),
     h('h2', { class: 'chart-title' }, 'Økter per uke'),
     weekChart(observer, sessions),
-    h('p', { class: 'plan-key' }, h('span', { 'aria-hidden': 'true' }), `Planen din: ${PER_WEEK} økter i uken`),
+    h('p', { class: 'plan-key' }, h('span', { 'aria-hidden': 'true' }), `Planen din: ${PER_WEEK} økter i uka`),
     h('dl', { class: 'kinds' }, kinds.filter(([name, n]) => n || name !== 'Intervaller')
       .map(([name, n]) => h('div', {}, h('dt', {}, name), h('dd', { class: 'num' }, num(n))))),
   );
@@ -371,7 +391,7 @@ function progressSections(observer, sessions) {
         (m) => { view.measure = m; show(); }),
       h('div', { class: 'headline' },
         h('p', { class: 'now' }, h('strong', { class: 'num' }, num(now.value)),
-          ` ${unit}${exercise.perSide && measure === 'reps' ? ' per side' : ''}`),
+          ` ${unit}${perSide(exercise, measure)}`),
         h('p', { class: 'change' }, points.length > 1 ? changeText(points, measure) : `Første gang, ${longDate(now.startedAt)}`),
         h('p', { class: 'what' }, `${measureName}, sist ${longDate(now.startedAt)}`))));
 
@@ -381,7 +401,7 @@ function progressSections(observer, sessions) {
     } else {
       panel.append(h('div', { class: 'single' },
         h('p', { class: 'readout-sets num' }, now.sets.map((x) => h('span', {}, setText(x)))),
-        h('p', {}, 'Kurven kommer når du har logget øvelsen en gang til.')));
+        h('p', {}, 'Kurven kommer når du har ført øvelsen en gang til.')));
     }
     const skipped = entries.length - points.length;
     if (skipped) panel.append(h('p', { class: 'note' }, `${plural(skipped, 'økt', 'økter')} uten vekt er ikke med i grafen.`));
@@ -409,7 +429,7 @@ function progressSections(observer, sessions) {
     },
     h('span', { class: 'row-main' },
       h('span', { class: 'row-title' }, exercise.name),
-      h('span', { class: 'row-sub num' }, `Nå ${withUnit(points.at(-1).value, measure)}`,
+      h('span', { class: 'row-sub num' }, `Nå ${withUnit(points.at(-1).value, measure)}${perSide(exercise, measure)}`,
         workouts.length > 1 && ` i ${getWorkout(workout).name.toLowerCase()}`)),
     sparkline(points),
     h('span', { class: diff ? 'row-delta num' : 'row-delta muted' }, delta)));
@@ -428,11 +448,10 @@ function historySection(sessions) {
   const row = (s) => {
     const d = new Date(s.startedAt);
     const interval = s.workoutId === 'interval';
-    const { sets, kg } = sessionTotals(s);
     const name = interval ? s.timer?.name ?? 'Intervaller' : getWorkout(s.workoutId)?.name ?? 'Økt';
     const meta = interval
       ? `Intervaller, ${clock(s.timer?.sec ?? 0)}`
-      : [plural(sets, 'sett', 'sett'), kg > 0 && `${num(Math.round(kg))} kg løftet`].filter(Boolean).join(' · ');
+      : sessionSummary(s);
     return h('li', {}, h('a', { class: 'row', href: `#logg-${s.id}` },
       h('span', { class: 'day' }, h('strong', { class: 'num' }, String(d.getDate())), h('span', {}, weekdayShort.format(d).replace('.', ''))),
       h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, name), h('span', { class: 'row-sub num' }, meta)),
@@ -502,6 +521,8 @@ function backupSection(hasData, rerender) {
       if (!file) return;
       const text = await file.text();
       input.value = '';
+      const refuse = (err) => sheet({ title: 'Kunne ikke hente inn', body: err.message, actions: [{ label: 'Lukk' }] });
+      try { checkBackup(text); } catch (err) { refuse(err); return; }
       const ok = await sheet({
         title: 'Erstatte alt på telefonen?',
         body: 'Alt som ligger i Gympartner nå blir byttet ut med innholdet i sikkerhetskopien.',
@@ -514,7 +535,7 @@ function backupSection(hasData, rerender) {
         rerender();
         toast(`Hentet inn ${plural(n, 'økt', 'økter')}`);
       } catch (err) {
-        sheet({ title: 'Kunne ikke hente inn', body: err.message, actions: [{ label: 'Lukk' }] });
+        refuse(err);
       }
     },
   });
@@ -565,5 +586,10 @@ export function statsPage(root) {
     ));
   };
   render();
-  return () => resize.disconnect();
+  // app.js ruller til toppen etter at siden er tegnet, så plassen hentes tilbake like før neste bilde.
+  if (from.includes('#logg-')) requestAnimationFrame(() => window.scrollTo(0, view.scroll));
+  return () => {
+    view.scroll = window.scrollY;
+    resize.disconnect();
+  };
 }

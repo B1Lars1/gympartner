@@ -4,8 +4,8 @@ import { clock, dateLong, dateRelative, h, icon, num, parseNum, sheet, toast } f
 import { INTERVAL_PLAN, PLAN_WEEKS, exercisesOf, getWorkout, planTimerId } from '../data/program.js';
 import { totalSec } from '../data/presets.js';
 import {
-  buildDraft, deleteSession, discardDraft, finishDraft, getDraft, getSession, getSessions, getTimer,
-  lastEntry, planWeek, restoreSession, saveDraft, setPlanWeek, updateSession,
+  buildDraft, deleteSession, discardDraft, evenRounds, finishDraft, getDraft, getSession, getSessions, getTimer,
+  lastEntry, lastSaveOk, planWeek, restoreSession, saveDraft, setPlanWeek, subscribe, updateSession,
 } from '../store.js';
 
 const isValued = (ex) => ['weight', 'optional', 'time'].includes(ex.type);
@@ -125,7 +125,7 @@ function setFields(ex, sets, set, label, onchange) {
   let followers = [];
   return [
     numberField({
-      set, key: 'kg', label: `${label}, kilo${optional ? ', tomt betyr kroppsvekt' : ''}`, unit: 'kg', placeholder: optional ? 'kropp' : '–', optional,
+      set, key: 'kg', label: `${label}, kilo${optional ? ', tomt betyr kroppsvekt' : ''}`, unit: 'kg', placeholder: optional ? 'egenvekt' : '–', optional,
       onfocus: () => { followers = sets.slice(sets.indexOf(set) + 1).filter((s) => !s.done && s.kg === set.kg); },
       oninput: () => {
         followers.forEach((s) => { if (!s.done) s.kg = set.kg; });
@@ -180,18 +180,27 @@ function fold({ name, meta, done, body, syncBody }) {
   return { el, done, sync, setOpen };
 }
 
-/** Rad som bare hukes av: oppvarming, tøying og intervaller. */
+/** Navnet på intervallprogrammet øvelsen viser til den dagen. */
+const programName = (ex, date) => getTimer(ex.timerId === 'plan' ? planTimerId(planWeek(date)) : ex.timerId).name;
+
+/** Rad som bare hukes av: oppvarming, tøying og intervaller. meta() gir linja under navnet. */
 function checkItem({ ex, meta, isDone, toggle, extra }) {
   const check = checkButton(`${ex.name}, ferdig`, isDone, toggle);
+  const metaEl = h('p', { class: 'wo-meta' });
   const el = h('li', { class: 'wo-item' },
     h('div', { class: 'wo-single' },
       h('div', { class: 'wo-head-text' },
         h('h3', { class: 'wo-name' }, ex.name),
-        h('p', { class: 'wo-meta' }, meta),
+        metaEl,
         ex.tip && h('p', { class: 'wo-tip' }, ex.tip)),
       check.el),
     extra);
-  return { el, sync: () => { el.classList.toggle('is-done', isDone()); check.sync(); } };
+  const sync = () => {
+    el.classList.toggle('is-done', isDone());
+    metaEl.textContent = meta();
+    check.sync();
+  };
+  return { el, done: isDone, sync };
 }
 
 /** Blir stående til lagringen virker igjen. */
@@ -215,38 +224,32 @@ const noteField = (owner, onchange) => h('section', { class: 'section' },
 
 export function workoutPage(root, workoutId) {
   let day;
+  let page;
   const mount = () => {
     day = new Date().toDateString();
     clearUndo();
-    renderWorkout(root, getWorkout(workoutId), mount);
+    page = renderWorkout(root, getWorkout(workoutId), mount);
   };
   // Appen kan ligge åpen i dagevis. Da må «sist» og varselet om påbegynt økt regnes ut på nytt.
   const onVisible = () => { if (!document.hidden && day !== new Date().toDateString()) mount(); };
   document.addEventListener('visibilitychange', onVisible);
   mount();
+  const unsubscribe = subscribe(() => page.onstore());
+  requestAnimationFrame(() => page.resumeAt?.scrollIntoView()); // etter at app.js har gått til toppen, men før noe vises
   return () => {
     document.removeEventListener('visibilitychange', onVisible);
+    unsubscribe();
     clearUndo();
   };
 }
 
-/** Gir alle øvelsene i en sirkel like mange runder, også når hun hoppet over noe sist. */
-function evenRounds(workout, draft) {
-  for (const part of workout.parts.filter((p) => p.rounds)) {
-    const lists = part.exercises.map((ex) => draft.entries.find((e) => e.exerciseId === ex.id).sets);
-    const rounds = Math.max(...lists.map((sets) => sets.length));
-    lists.forEach((sets) => { while (sets.length < rounds) sets.push({ ...sets.at(-1), done: false }); });
-  }
-  return draft;
-}
-
 function renderWorkout(root, workout, mount) {
-  const fresh = evenRounds(workout, buildDraft(workout.id));
+  const fresh = buildDraft(workout.id);
   const stored = getDraft(workout.id);
   const draft = stored ?? structuredClone(fresh);
   // Innholdet følger programmet, også hvis appen er oppdatert siden utkastet ble laget.
   draft.entries = fresh.entries.map((e) => draft.entries.find((d) => d.exerciseId === e.exerciseId) ?? structuredClone(e));
-  evenRounds(workout, draft); // utkast fra timeren kan være ujevne
+  evenRounds(draft);
 
   let started = Boolean(stored);
   const entryOf = ({ entries }, ex) => entries.find((e) => e.exerciseId === ex.id);
@@ -259,14 +262,12 @@ function renderWorkout(root, workout, mount) {
 
   const warning = saveWarning();
   const save = () => {
-    if (!started) { draft.startedAt = new Date().toISOString(); started = true; }
-    const ok = saveDraft(draft);
-    warning.report(ok);
-    return ok;
+    if (!started) draft.startedAt = new Date().toISOString();
+    return saveDraft(draft, fresh);
   };
   const changed = () => { save(); sync(); };
 
-  const ctx = { workout, changed, oncheck, remount, setsOf: (ex) => entryOf(draft, ex).sets };
+  const ctx = { workout, changed, oncheck, remount, entryFor: (ex) => entryOf(draft, ex) };
   const groups = workout.parts.map((part) => renderPart({ ...ctx, part }));
 
   const count = h('span', { class: 'num' });
@@ -280,6 +281,26 @@ function renderWorkout(root, workout, mount) {
     fill.style.inlineSize = `${(done / sets.length) * 100}%`;
     discardButton.hidden = !started;
     groups.forEach((g) => g.sync());
+  }
+
+  /** Etter hver lagring. Timeren kan ha huket av noe mens siden er åpen, og det må med i utkastet her. */
+  function onstore() {
+    const saved = getDraft(workout.id);
+    started = Boolean(saved);
+    warning.report(lastSaveOk());
+    if (!saved) return;
+    draft.startedAt = saved.startedAt;
+    let news = false;
+    for (const { exerciseId, sets, timerName } of saved.entries) {
+      const entry = entryOf(draft, { id: exerciseId });
+      entry?.sets.forEach((s, i) => {
+        if (s.done || !sets[i]?.done) return;
+        s.done = true;
+        news = true;
+      });
+      if (entry && timerName) entry.timerName = timerName;
+    }
+    if (news) keepInPlace(root.querySelector(':is(input, textarea):focus') ?? root, sync);
   }
 
   /** Et sett er huket av: lukk det som er ferdig fra før, og åpne neste når denne er i mål. */
@@ -329,12 +350,10 @@ function renderWorkout(root, workout, mount) {
     if (!saved) { toast('Økta er ikke lagret'); return; }
 
     const summary = summarize(workout, items); // før finishDraft, som gjør dette til «sist»
-    const session = finishDraft(workout.id);
-    if (!isToday(session.startedAt)) session.endedAt = session.startedAt; // varigheten er ukjent
-    const finished = updateSession(session);
+    finishDraft(workout.id);
     mount();
     window.scrollTo(0, 0);
-    if (finished) showSummary(workout, summary);
+    if (lastSaveOk()) showSummary(workout, summary);
     else {
       sheet({
         title: 'Økta er ikke lagret på telefonen',
@@ -369,8 +388,13 @@ function renderWorkout(root, workout, mount) {
   );
 
   const mainDone = items.every((it) => it.part.bonus || it.ex.type === 'check' || allDone(it.sets));
-  groups.filter((g) => !g.bonus || mainDone).flatMap((g) => g.folds).find((f) => !f.done())?.setOpen(true);
+  const steps = groups.filter((g) => !g.bonus || mainDone).flatMap((g) => g.steps);
+  const next = steps.find((s) => !s.done());
+  next?.setOpen?.(true);
   sync();
+  // Er hun i gang i dag, vil hun rett til det som gjenstår. Den første øvelsen synes alt fra toppen.
+  const resume = stored && isToday(stored.startedAt) && steps.indexOf(next) > 0;
+  return { onstore, resumeAt: resume ? next.el : null };
 }
 
 function askAboutUnchecked(left, noneDone) {
@@ -403,10 +427,11 @@ const timerLink = (timerId, workoutId, label) => h('a', { class: 'btn btn-block 
 
 function renderPart(ctx) {
   const { workout, part } = ctx;
-  const { list, folds, foot, sync } = part.rounds ? roundList(ctx) : exerciseList(ctx);
+  const { list, folds, steps = folds, foot, sync } = part.rounds ? roundList(ctx) : exerciseList(ctx);
   return {
     bonus: part.bonus,
     folds,
+    steps, // det som skal gjøres, utenom oppvarming og tøying
     sync,
     el: h('section', { class: 'section' },
       h('div', { class: 'section-head' },
@@ -418,25 +443,37 @@ function renderPart(ctx) {
 }
 
 /** Øvelsene under hverandre, hver med sine sett. */
-function exerciseList({ workout, part, setsOf, changed, oncheck }) {
+function exerciseList({ workout, part, entryFor, changed, oncheck }) {
   const week = planWeek();
-  const folds = [];
   const rows = part.exercises.map((ex) => {
-    const sets = setsOf(ex);
-    if (isValued(ex)) {
-      folds.push(exerciseFold({ workout, ex, sets, changed, oncheck }));
-      return folds.at(-1);
-    }
+    const entry = entryFor(ex);
+    const [set] = entry.sets;
+    if (isValued(ex)) return exerciseFold({ workout, ex, sets: entry.sets, changed, oncheck });
     const timerId = ex.timerId === 'plan' ? planTimerId(week) : ex.timerId;
+    const program = timerId && programName(ex);
+    const meta = () => {
+      if (entry.timerName && entry.timerName !== program) return `Kjørt: ${entry.timerName}`;
+      return ex.timerId === 'plan' ? `Uke ${week}: ${program}` : facts(ex.target, ex.detail);
+    };
     return checkItem({
       ex,
-      meta: ex.timerId === 'plan' ? `Uke ${week}: ${getTimer(timerId).name}` : facts(ex.target, ex.detail),
-      isDone: () => sets[0].done,
-      toggle: () => { sets[0].done = !sets[0].done; changed(); },
+      meta,
+      isDone: () => set.done,
+      toggle: () => {
+        set.done = !set.done;
+        if (!set.done) delete entry.timerName;
+        else if (program) entry.timerName = program;
+        changed();
+      },
       extra: timerId && timerLink(timerId, workout.id, 'Start timeren'),
     });
   });
-  return { list: h('ul', { class: 'wo-list' }, rows.map((r) => r.el)), folds, sync: () => rows.forEach((r) => r.sync()) };
+  return {
+    list: h('ul', { class: 'wo-list' }, rows.map((r) => r.el)),
+    folds: rows.filter((r) => r.setOpen),
+    steps: rows.filter((_, i) => part.exercises[i].type !== 'check'),
+    sync: () => rows.forEach((r) => r.sync()),
+  };
 }
 
 function exerciseFold({ workout, ex, sets, changed, oncheck }) {
@@ -479,8 +516,8 @@ function exerciseFold({ workout, ex, sets, changed, oncheck }) {
 }
 
 /** Sirkel: én utfoldbar rad per runde, med øvelsene i den rekkefølgen hun gjør dem. */
-function roundList({ workout, part, setsOf, changed, oncheck }) {
-  const exercises = part.exercises.map((ex) => ({ ex, sets: setsOf(ex), last: lastEntry(ex.id, workout.id) }));
+function roundList({ workout, part, entryFor, changed, oncheck }) {
+  const exercises = part.exercises.map((ex) => ({ ex, sets: entryFor(ex).sets, last: lastEntry(ex.id, workout.id) }));
   const count = () => exercises[0].sets.length;
   const list = h('ul', { class: 'wo-list' });
   const folds = [];
@@ -623,13 +660,14 @@ export function sessionPage(root, sessionId) {
   // Alle øvelsene i økta vises, så noe hun glemte, kan føres i ettertid. Øvelser uten sett lagres ikke.
   const entries = exercises.map((ex) => session.entries.find((e) => e.exerciseId === ex.id) ?? { exerciseId: ex.id, sets: [] });
   const retired = session.entries.filter((e) => !entries.includes(e));
-  const rows = exercises.map((ex, i) => savedItem(session, ex, entries[i].sets, changed));
+  const rows = exercises.map((ex, i) => savedItem(session, ex, entries[i], changed));
   const warning = saveWarning();
   const sub = h('p', { class: 'sub' });
 
   function sync() {
     const date = dateLong(session.startedAt);
-    sub.textContent = facts(date[0].toUpperCase() + date.slice(1), session.timer && clock(session.timer.sec));
+    const year = new Date(session.startedAt).getFullYear();
+    sub.textContent = facts(date[0].toUpperCase() + date.slice(1) + (year === new Date().getFullYear() ? '' : ` ${year}`), session.timer && clock(session.timer.sec));
     rows.forEach((r) => r.sync());
   }
   function changed() {
@@ -638,7 +676,12 @@ export function sessionPage(root, sessionId) {
     sync();
   }
   function changeDate(e) {
-    if (!e.target.value) return;
+    const future = e.target.value > isoDay(Date.now()); // iOS håndhever ikke max
+    if (future || !e.target.value) {
+      e.target.value = isoDay(session.startedAt);
+      if (future) toast('Datoen kan ikke være fram i tid');
+      return;
+    }
     const [y, m, d] = e.target.value.split('-').map(Number);
     const start = new Date(session.startedAt);
     const length = new Date(session.endedAt) - start;
@@ -673,19 +716,34 @@ export function sessionPage(root, sessionId) {
       h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: remove }, icon('trash'), 'Slett økta')),
   );
   sync();
-  return clearUndo;
+  // Timeren kan føre intervallene på økta mens siden er åpen. Tegn den da på nytt, så de ikke skrives over.
+  const unsubscribe = subscribe(() => {
+    const saved = getSession(session.id);
+    if (saved && JSON.stringify(saved) !== JSON.stringify(session)) dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  return () => {
+    unsubscribe();
+    clearUndo();
+  };
 }
 
 /** En øvelse i en lagret økt. Alle sett er gjort, så knappen på raden fjerner settet. */
-function savedItem(session, ex, sets, changed) {
+function savedItem(session, ex, entry, changed) {
+  const { sets } = entry;
   if (!isValued(ex)) {
+    const timerName = entry.timerName ?? (ex.type === 'interval' && programName(ex, new Date(session.startedAt)));
     return checkItem({
       ex: { name: ex.name },
-      meta: ex.target ?? 'Etter ukeplanen',
+      meta: () => entry.timerName ?? ex.target ?? 'Etter ukeplanen',
       isDone: () => sets.length > 0,
       toggle: () => {
-        if (sets.length) sets.length = 0;
-        else sets.push({ kg: null, reps: null, sec: null, done: true });
+        if (sets.length) {
+          sets.length = 0;
+          delete entry.timerName;
+        } else {
+          sets.push({ kg: null, reps: null, sec: null, done: true });
+          if (timerName) entry.timerName = timerName;
+        }
         changed();
       },
     });

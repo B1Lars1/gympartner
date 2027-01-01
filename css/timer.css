@@ -11,13 +11,20 @@
 .timeline [data-kind="high"] { height: 100%; }
 .timeline [data-kind="rest"] { height: 20%; }
 
+/* Mørk modus: lysere juveltoner i tidslinjen og merkene, minst 3:1 mot bakgrunnen. Øktskjermen beholder sine. */
+@media (prefers-color-scheme: dark) {
+  :is(.timeline, .ready-parts) [data-kind="high"] { --phase: #CF4A63; }
+  :is(.timeline, .ready-parts) [data-kind="low"] { --phase: #2F8A66; }
+  :is(.timeline, .ready-parts) [data-kind="cooldown"] { --phase: #4A74BA; }
+}
+
 /* ---------- Liste ---------- */
 
 .timer-list li { border-top: 1px solid var(--line); }
 .timer-list li:last-child { border-bottom: 1px solid var(--line); }
 .timer-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap; /* med stor tekst går tiden ned på egen linje */
   align-items: baseline;
   column-gap: 16px;
   padding: 20px 0 22px;
@@ -25,10 +32,10 @@
   text-decoration: none;
 }
 .timer-row:active { opacity: .6; }
-.timer-row-name { font: 400 1.375rem/1.25 var(--display); }
-.timer-row-total { font-size: 1.5rem; font-weight: 300; line-height: 1.2; letter-spacing: -.02em; }
-.timer-row-text { grid-column: 1 / -1; margin-top: 2px; color: var(--ink-2); font-size: .9375rem; }
-.timer-row .timeline { grid-column: 1 / -1; margin-top: 16px; }
+.timer-row-name { flex: 1 0 min-content; max-width: 100%; font: 400 1.375rem/1.25 var(--display); overflow-wrap: anywhere; hyphens: auto; }
+.timer-row-total { margin-left: auto; font-size: 1.5rem; font-weight: 300; line-height: 1.2; letter-spacing: -.02em; }
+.timer-row-text { flex-basis: 100%; margin-top: 2px; color: var(--ink-2); font-size: .9375rem; }
+.timer-row .timeline { flex-basis: 100%; margin-top: 16px; }
 .timer-new { margin-top: 24px; }
 .timer-restore { margin-top: 24px; }
 
@@ -80,7 +87,7 @@ body:has(.run[data-kind="cooldown"]) { background: var(--cool); }
   z-index: 30;
   display: flex;
   flex-direction: column;
-  padding: calc(var(--safe-t) + 8px) var(--gutter) var(--safe-b);
+  padding: calc(var(--safe-t) + 8px) calc(var(--gutter) + var(--safe-r)) var(--safe-b) calc(var(--gutter) + var(--safe-l));
   background: var(--phase);
   color: var(--on-phase);
   user-select: none;
@@ -99,7 +106,7 @@ body:has(.run[data-kind="cooldown"]) { background: var(--cool); }
 .run-name.is-long { font-size: clamp(1.625rem, 7.6vw, 2.25rem); }
 /* Fast høyde, så navn og tekst står i ro når tallet går fra 1:00 til 59. */
 .run-count {
-  --room: calc(100vw - 2 * var(--gutter));
+  --room: calc(100vw - 2 * var(--gutter) - var(--safe-l) - var(--safe-r));
   --max-h: 40dvh;
   display: grid;
   place-items: center;
@@ -118,6 +125,7 @@ body:has(.run[data-kind="cooldown"]) { background: var(--cool); }
 
 .run-foot { margin: 0 calc(-1 * var(--gutter)); text-align: center; }
 .run-next { padding: 0 var(--gutter) 20px; font-size: 1.125rem; text-wrap: balance; }
+.run-next.run-notice { padding-bottom: 4px; font-size: .9375rem; }
 .run-controls { display: flex; border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .run-controls button { flex: 1; display: grid; place-items: center; height: 104px; border: 0; background: none; }
 .run-controls button + button { border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
@@ -131,7 +139,7 @@ body:has(.run[data-kind="cooldown"]) { background: var(--cool); }
 @media (orientation: landscape) and (max-height: 520px) {
   .run .timeline { height: 20px; margin-top: 0; }
   .run-name, .run-name.is-long { font-size: 1.75rem; }
-  .run-count { --max-h: 34dvh; }
+  .run-count { --max-h: 30dvh; }
   .run-where, .run-next { font-size: 1rem; }
   .run-next { padding-bottom: 8px; }
   .run-controls button { height: 60px; }
@@ -177,6 +185,7 @@ body:has(.run[data-kind="cooldown"]) { background: var(--cool); }
 }
 
 body:has(.run-strip:not([hidden])) #view { padding-bottom: calc(var(--tabs-h) + var(--safe-b) + 80px); }
+body:has(.run-strip:not([hidden])) .toast { bottom: calc(var(--tabs-h) + var(--safe-b) + 62px); }
 
 /* ---------- Lag og endre ---------- */
 
@@ -199,9 +208,9 @@ body:has(.run-strip:not([hidden])) #view { padding-bottom: calc(var(--tabs-h) + 
 .edit-name:focus { background: none; }
 .edit-name + .edit-error { margin: 0 0 12px; }
 
-.edit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.edit-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 0; }
 .edit-row + .edit-row { border-top: 1px solid var(--line); }
-.stepper { display: flex; flex: none; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); overflow: hidden; }
+.stepper { display: flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); overflow: hidden; }
 .stepper button { display: grid; place-items: center; width: 48px; height: 50px; border: 0; background: none; color: var(--ink-2); }
 .stepper button:active { background: var(--sunken); }
 .stepper svg { width: 20px; height: 20px; }

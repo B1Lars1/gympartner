@@ -45,6 +45,8 @@
   --gutter: 20px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +108,9 @@ svg { display: block; }
   margin: 0 auto;
   min-height: 100dvh;
   padding: calc(var(--safe-t) + 20px) var(--gutter) calc(var(--tabs-h) + var(--safe-b) + 32px);
+  /* Liggende: hold teksten utenfor Dynamic Island, men bare når sidemargen ikke alt gjør det. */
+  padding-left: max(var(--gutter), var(--safe-l) - max(0px, 50vw - 280px));
+  padding-right: max(var(--gutter), var(--safe-r) - max(0px, 50vw - 280px));
 }
 
 .tabs {
@@ -114,7 +119,7 @@ svg { display: block; }
   z-index: 20;
   display: flex;
   justify-content: center;
-  padding-bottom: var(--safe-b);
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
@@ -129,7 +134,7 @@ svg { display: block; }
   gap: 3px;
   color: var(--ink-3);
   text-decoration: none;
-  font-size: .75rem;
+  font-size: min(.75rem, max(12px, 3.1vw)); /* større tekst skal ikke få fanenavnene til å kollidere */
   font-weight: 500;
 }
 .tabs a:focus-visible { outline-offset: -4px; border-radius: var(--r-m); }
@@ -145,7 +150,7 @@ body.immersive .tabs { display: none; }
 /* ---------- Sidehode ---------- */
 
 .page-head { margin-bottom: 28px; }
-.page-head h1 { font-size: 2.25rem; line-height: 1.12; text-wrap: balance; }
+.page-head h1 { font-size: 2.25rem; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; hyphens: auto; }
 .page-head .kicker { font-weight: 500; color: var(--gold); margin-bottom: 4px; }
 .page-head .sub { color: var(--ink-2); margin-top: 8px; }
 

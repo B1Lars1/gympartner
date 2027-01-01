@@ -33,8 +33,8 @@ export const PRESETS = [
     { sets: 5, high: 60, low: 60 },
   ] }, // 10:00
   { id: 'mage', name: 'Mageøkt', warmup: 0, rest: 240, cooldown: 0, cycles: [
-    { sets: 4, high: 40, low: 0, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke, bytt side halvveis'] },
-    { sets: 4, high: 40, low: 0, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke, bytt side halvveis'] },
+    { sets: 4, high: 40, low: 0, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
+    { sets: 4, high: 40, low: 0, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
   ] }, // 9:20
 ];
 

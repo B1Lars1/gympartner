@@ -218,15 +218,19 @@ export class Run {
     this.#emit();
   }
 
-  /** Det hun faktisk har gjort: hopp over teller ikke, og et drag teller når minst halve er gjennomført. */
+  #highs() { return this.plan.phases.map((p, i) => ({ ...p, played: this.played[i] })).filter((p) => p.kind === 'high'); }
+
+  /** Dragene hun faktisk har gjort: hopp over teller ikke, og minst halve draget må være gjennomført. */
+  doneSets() { return this.#highs().filter((p) => p.played >= p.sec / 2).map(({ cycle, set }) => ({ cycle, set })); }
+
   summary() {
-    const highs = this.plan.phases.map((p, i) => ({ ...p, played: this.played[i] })).filter((p) => p.kind === 'high');
+    const highs = this.#highs();
     const hard = highs.reduce((sum, p) => sum + p.played, 0);
     const all = this.played.reduce((a, b) => a + b, 0) - (this.plan.lead && this.played[0]);
     return {
       sec: Math.round(all),
       hard: Math.round(hard),
-      sets: highs.filter((p) => p.played >= p.sec / 2).length,
+      sets: this.doneSets().length,
       setsTotal: highs.length,
       mostlyDone: hard >= highs.reduce((sum, p) => sum + p.sec, 0) / 2,
     };

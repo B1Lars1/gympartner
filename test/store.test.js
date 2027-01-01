@@ -73,6 +73,119 @@ test('sikkerhetskopi kan leses inn igjen, og andre filer avvises', () => {
   assert.throws(() => store.importData('hei'), /kunne ikke leses/);
 });
 
+/** En egen, tom utgave av lageret, så testene under ikke påvirker hverandre. */
+async function freshStore(name, text) {
+  mem.clear();
+  if (text) mem.set('gympartner.v1', text);
+  return import(`../js/store.js?${name}`);
+}
+const INTERVAL = [{ exerciseId: 'intervall-fredag', set: 0, timerName: 'Pyramide' }];
+const entryIn = (owner, id) => owner.entries.find((e) => e.exerciseId === id);
+
+test('timeren huker av i utkastet den ble startet fra, og lager bare et nytt når hun ikke har begynt', async () => {
+  const s = await freshStore('utkast');
+  const id = s.draftId('okt3');
+  assert.equal(s.getDraft('okt3'), null, 'å starte timeren lagrer ikke noe utkast');
+  assert.equal(s.markDraftDone('okt3', id, INTERVAL), 1);
+  const interval = entryIn(s.getDraft('okt3'), 'intervall-fredag');
+  assert.deepEqual([interval.sets[0].done, interval.timerName], [true, 'Pyramide']);
+
+  // Begynner hun på økta mens timeren går, er det samme utkast.
+  const s2 = await freshStore('utkast2');
+  const started = s2.draftId('okt3');
+  const draft = s2.buildDraft('okt3');
+  entryIn(draft, 'kneboy').sets[0].kg = 50;
+  s2.saveDraft(draft);
+  s2.markDraftDone('okt3', started, INTERVAL);
+  assert.equal(entryIn(s2.getDraft('okt3'), 'kneboy').sets[0].kg, 50);
+});
+
+test('er økta fullført før timeren er ferdig, føres intervallene på den lagrede økta', async () => {
+  const s = await freshStore('fullfort');
+  const id = s.draftId('okt3');
+  const draft = s.buildDraft('okt3');
+  entryIn(draft, 'oppvarming-gange').sets[0].done = true;
+  s.saveDraft(draft);
+  s.finishDraft('okt3');
+  s.saveDraft(s.buildDraft('okt3')); // selv om hun alt er i gang med neste
+  assert.equal(s.markDraftDone('okt3', id, INTERVAL), 1);
+  assert.deepEqual(entryIn(s.getSession(id), 'intervall-fredag'),
+    { exerciseId: 'intervall-fredag', sets: [{ kg: null, reps: null, sec: null, done: true }], timerName: 'Pyramide' });
+  assert.equal(entryIn(s.getDraft('okt3'), 'intervall-fredag').sets[0].done, false);
+});
+
+test('er økta forkastet før timeren er ferdig, skjer ingenting', async () => {
+  const s = await freshStore('forkastet');
+  const id = s.draftId('okt3');
+  s.saveDraft(s.buildDraft('okt3'));
+  s.discardDraft('okt3');
+  assert.equal(s.markDraftDone('okt3', id, INTERVAL), 0);
+  assert.equal(s.getDraft('okt3'), null);
+  assert.equal(s.getSessions().length, 0);
+});
+
+test('en halv mageøkt huker bare av settene som er gjort', async () => {
+  const s = await freshStore('mage');
+  const marks = [{ exerciseId: 'dead-bug', set: 0 }, { exerciseId: 'russian-twist', set: 0 }, { exerciseId: 'dead-bug', set: 1 }, { exerciseId: 'dead-bug', set: 2 }];
+  assert.equal(s.markDraftDone('okt2', s.draftId('okt2'), marks), 3, 'runde 3 finnes ikke i økta');
+  const done = (id) => entryIn(s.getDraft('okt2'), id).sets.map((x) => x.done);
+  assert.deepEqual([done('dead-bug'), done('russian-twist'), done('sideplanke')], [[true, true], [true, false], [false, false]]);
+});
+
+test('et utkast der alt er angret, blir ikke liggende', async () => {
+  const s = await freshStore('angret');
+  const fresh = s.buildDraft('okt1');
+  const draft = structuredClone(fresh);
+  const check = entryIn(draft, 'oppvarming-bein').sets[0];
+  check.done = true;
+  s.saveDraft(draft, fresh);
+  assert.ok(s.getDraft('okt1'));
+  check.done = false;
+  s.saveDraft(draft, fresh);
+  assert.equal(s.getDraft('okt1'), null);
+  assert.equal(s.draftId('okt1'), draft.id, 'timeren finner det igjen');
+  draft.note = 'Vondt i kneet';
+  s.saveDraft(draft, fresh);
+  assert.ok(s.getDraft('okt1'));
+});
+
+test('en økt som fullføres en annen dag, får ikke en varighet på flere døgn', async () => {
+  const s = await freshStore('varighet');
+  const draft = { ...s.buildDraft('okt1'), startedAt: new Date(2026, 0, 5, 18).toISOString() };
+  s.saveDraft(draft);
+  assert.equal(s.finishDraft('okt1').endedAt, draft.startedAt);
+});
+
+test('full telefon meldes fra om, også når funksjonen returnerer noe annet', async (t) => {
+  const s = await freshStore('full');
+  s.addIntervalSession({ timerId: 'ida', name: 'Ida', sec: 10, startedAt: new Date().toISOString() });
+  assert.equal(s.lastSaveOk(), true);
+  t.mock.method(localStorage, 'setItem', () => { throw new Error('QuotaExceededError'); });
+  for (const save of [
+    () => s.addIntervalSession({ timerId: 'ida', name: 'Ida', sec: 10, startedAt: new Date().toISOString() }),
+    () => s.saveTimer(PRESETS[0]),
+    () => s.markDraftDone('okt3', s.draftId('okt3'), INTERVAL),
+    () => s.finishDraft('okt3'),
+  ]) {
+    save();
+    assert.equal(s.lastSaveOk(), false);
+  }
+  t.mock.restoreAll();
+  s.saveTimer(PRESETS[0]);
+  assert.equal(s.lastSaveOk(), true);
+});
+
+test('ødelagt lagring tas vare på før den overskrives, og bare første gang', async () => {
+  const s = await freshStore('odelagt', '{"version":1,"sessions":[{');
+  s.setSettings({ sound: 'off' });
+  assert.equal(mem.get('gympartner.berget'), '{"version":1,"sessions":[{');
+  mem.set('gympartner.v1', 'noe annet');
+  await import('../js/store.js?odelagt2');
+  assert.equal(mem.get('gympartner.berget'), '{"version":1,"sessions":[{');
+  await freshStore('tom');
+  assert.equal(mem.has('gympartner.berget'), false);
+});
+
 test('alle filer appen trenger er med i frakoblet-listen', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   for (const dir of ['css', 'js', 'js/data', 'js/pages', 'js/timer']) {

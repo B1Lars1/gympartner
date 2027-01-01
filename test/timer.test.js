@@ -162,3 +162,19 @@ test('å avslutte før tida gir ingen fullføring', (t) => {
   run.clear();
   assert.equal(run.status, 'idle');
 });
+
+test('bare øvelser som er gjennomført minst halvveis, regnes som gjort', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1e12 });
+  const run = new Run();
+  run.start(preset('mage'), { sound: 'off' });
+  t.mock.timers.tick((LEAD + 40 + 19) * 1000); // dead bug ferdig, russian twist knapt halvveis
+  run.next();
+  t.mock.timers.tick(20_000); // halve benhev
+  run.next();
+  run.next(); // over sideplanke
+  run.next(); // over pausen
+  t.mock.timers.tick(40_000);
+  run.stop();
+  assert.deepEqual(run.doneSets(), [{ cycle: 1, set: 1 }, { cycle: 1, set: 3 }, { cycle: 2, set: 1 }]);
+  assert.equal(run.summary().sets, 3);
+});
