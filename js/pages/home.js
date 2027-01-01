@@ -65,7 +65,7 @@ export function pickPage(root) {
           mark && h('span', { class: 'pick-mark' }, mark),
           h('span', { class: 'pick-name' }, w.name),
           w.title && h('span', { class: 'pick-title' }, w.title),
-          h('span', { class: 'pick-facts' }, facts(w.day, count ? `${count} ${count === 1 ? 'øvelse' : 'øvelser'}` : 'Ingen øvelser ennå', last && `sist ${dateRelative(last.startedAt)}`))),
+          h('span', { class: 'pick-facts' }, facts(count ? `${count} ${count === 1 ? 'øvelse' : 'øvelser'}` : 'Ingen øvelser ennå', last && `sist ${dateRelative(last.startedAt)}`))),
         h('a', { class: 'pick-edit', href: `#rediger-${w.id}`, 'aria-label': `Endre ${w.name}` }, 'Endre'));
     };
 

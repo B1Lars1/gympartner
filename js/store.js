@@ -1,6 +1,6 @@
 // All lagring. Dataene ligger kun på telefonen (localStorage), aldri på en server.
 //
-// Utkast (økta hun holder på med): { id, workoutId, name, title, day?, footnote?, startedAt, note, parts, entries }
+// Utkast (økta hun holder på med): { id, workoutId, name, title, footnote?, startedAt, note, parts, entries }
 //   parts:   delene fra øktmalen, uten items
 //   entries: [{ exerciseId, part, sets: [{ kg, reps, sec, done }], reps?, sec?, detail?, tip?, timerId?, timerName? }]
 //            part er indeksen i parts, reps og sec er planen [fra, til], kg er null ved egenvekt.
@@ -11,12 +11,12 @@
 
 import { LIBRARY } from './data/exercises.js';
 import { PRESETS } from './data/presets.js';
-import { FREE_WORKOUT, PLAN_WEEKS, WORKOUTS } from './data/program.js';
+import { FREE_WORKOUT, WORKOUTS } from './data/program.js';
 
 const KEY = 'gympartner.v1'; // nøkkelen er uendret selv om formatet er nyere
 const RESCUE_KEY = 'gympartner.berget';
-const VERSION = 3;
-const VERSIONS = [1, 2, VERSION]; // dem vi kan lese
+const VERSION = 4;
+const VERSIONS = [1, 2, 3, VERSION]; // dem vi kan lese
 const listeners = new Set();
 const empty = () => ({
   version: VERSION,
@@ -25,7 +25,7 @@ const empty = () => ({
   workouts: null, // null = WORKOUTS uendret
   exercises: [], // øvelser hun har laget selv
   timers: null, // null = PRESETS uendret
-  settings: { sound: 'mix', planStart: null, lastBackup: null },
+  settings: { sound: 'mix', via: 'ambient', lastBackup: null }, // via: se audio.js
 });
 
 const clone = (x) => structuredClone(x);
@@ -51,6 +51,7 @@ function normalize(raw) {
   let data = raw;
   if (data.version === 1) data = fromV1(data);
   if (data.version === 2) data = fromV2(data);
+  if (data.version === 3) data = fromV3(data);
   return { ...base, ...data, settings: { ...base.settings, ...data.settings } };
 }
 
@@ -94,7 +95,7 @@ function fromV1(raw) {
 
 /** Versjon 2 hadde mageøkta uten pauser, to sett tricepspress og en egen oppvarming før intervallene i økt 3. Det hun har endret selv, beholdes. */
 function fromV2(raw) {
-  const data = clone({ ...raw, version: VERSION });
+  const data = clone({ ...raw, version: 3 });
   const mage = data.timers?.find((t) => t.id === 'mage');
   if (mage?.cycles.every((c) => !c.low)) mage.cycles.forEach((c) => { c.low = 20; });
   // Pausen mellom rundene står i timeren, og der kan hun endre den.
@@ -110,6 +111,26 @@ function fromV2(raw) {
     }
   }
   Object.values(data.drafts ?? {}).forEach((d) => d.parts.forEach(tidyNote));
+  return data;
+}
+
+/** Versjon 3 hadde en ukedag på øktene og en ukeplan for intervallene. */
+function fromV3(raw) {
+  const data = clone({ ...raw, version: VERSION });
+  const tips = { // ordene som viste til mandagen, i planen appen kom med
+    'Som mandag. Bruk gjerne litt lettere vekt hvis beina er slitne': 'Bruk gjerne litt lettere vekt hvis beina er slitne',
+    'Med stang og vekter, som mandag': 'Med stang og vekter',
+  };
+  const tidy = (items) => items.forEach((x) => { if (tips[x.tip]) x.tip = tips[x.tip]; });
+  for (const w of data.workouts ?? []) {
+    delete w.day;
+    w.parts.forEach((part) => tidy(part.items));
+  }
+  for (const d of Object.values(data.drafts ?? {})) {
+    delete d.day;
+    tidy(d.entries);
+  }
+  delete data.settings?.planStart;
   return data;
 }
 
@@ -197,10 +218,10 @@ export function setWorkouts(list) {
 
 /** Malen slik utkastet ser ut nå, for «bruk endringene neste gang også». */
 export function workoutFrom(draft) {
-  const { workoutId: id, name, title, day, footnote } = draft;
+  const { workoutId: id, name, title, footnote } = draft;
   const items = (i) => draft.entries.filter((e) => e.part === i)
     .map(({ exerciseId, sets, reps, sec, detail, tip, timerId, since }) => ({ exerciseId, sets: sets.length, reps, sec, detail, tip, timerId, since }));
-  return tidy({ id, name, title, day, footnote, parts: draft.parts.map((p, i) => ({ ...p, items: items(i) })) });
+  return tidy({ id, name, title, footnote, parts: draft.parts.map((p, i) => ({ ...p, items: items(i) })) });
 }
 
 const shapeOf = (w) => JSON.stringify(tidy(w).parts.map((p) => [p.title, p.items.map((x) => [x.exerciseId, x.sets, x.timerId])]));
@@ -405,7 +426,6 @@ export function finishDraft(workoutId) {
   const session = { id, workoutId, name, title, startedAt, endedAt: today ? now.toISOString() : startedAt, note, entries };
   state.sessions.push(session);
   closeDraft(workoutId);
-  if (!state.settings.planStart) state.settings.planStart = mondayOf(new Date(session.startedAt)).toISOString();
   commit();
   return clone(session);
 }
@@ -424,26 +444,12 @@ export function exerciseHistory(exerciseId) {
     .map((e) => ({ sessionId: s.id, workoutId: s.workoutId, startedAt: s.startedAt, sets: e.sets })));
 }
 
-// ---------- Ukeplan (økt 3) ----------
-
+/** Mandagen i uka datoen hører til. Statistikken teller i kalenderuker. */
 export function mondayOf(date) {
   const d = new Date(date);
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d;
-}
-
-/** Uke 1–10 i programmet. Blir stående på 10 til hun starter på nytt. */
-export function planWeek(now = new Date()) {
-  if (!state.settings.planStart) return 1;
-  const weeks = Math.round((mondayOf(now) - mondayOf(state.settings.planStart)) / (7 * 864e5));
-  return Math.min(PLAN_WEEKS, Math.max(1, weeks + 1));
-}
-
-export function setPlanWeek(week, now = new Date()) {
-  const start = mondayOf(now);
-  start.setDate(start.getDate() - (week - 1) * 7);
-  return setSettings({ planStart: start.toISOString() });
 }
 
 // ---------- Timere ----------

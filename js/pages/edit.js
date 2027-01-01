@@ -101,7 +101,7 @@ export function editPage(root, workoutId) {
     const isOpen = open === id;
     const goal = h('span', { class: 'ed-goal num' });
     const showGoal = () => {
-      const timer = item.timerId === 'plan' ? '10-ukersplanen' : getTimer(item.timerId)?.name;
+      const timer = item.timerId === 'plan' ? 'Velges hver gang' : getTimer(item.timerId)?.name;
       goal.textContent = facts(targetText(item), item.detail ?? ex.detail, timer);
     };
     const update = () => { showGoal(); save(); };
@@ -144,7 +144,7 @@ export function editPage(root, workoutId) {
     const panel = () => h('div', { class: 'ed-panel' },
       isLogged(ex) && !part.rounds && counter('Sett', item.sets, (n) => { item.sets = n; update(); }),
       isLogged(ex) && rangeField(`${key === 'sec' ? 'Sekunder' : 'Reps'}${per}`, item[key], (range) => { item[key] = range; update(); }),
-      ex.type === 'interval' && selectField('Intervaller', item.timerId, [['plan', 'Velges hver gang, etter ukeplanen'], ...getTimers().filter((t) => !t.cycles.some((c) => c.labels)).map((t) => [t.id, t.name])], (v) => { item.timerId = v; update(); }),
+      ex.type === 'interval' && selectField('Intervaller', item.timerId, [['plan', 'Velges hver gang'], ...getTimers().filter((t) => !t.cycles.some((c) => c.labels)).map((t) => [t.id, t.name])], (v) => { item.timerId = v; update(); }),
       textField('Merknad', item.detail ?? '', ex.detail ?? 'Valgfritt', (v) => { if (v) item.detail = v; else delete item.detail; update(); }),
       h('div', { class: 'ed-tools' },
         h('button', { type: 'button', class: 'ed-quiet', onclick: swap }, icon('swap'), 'Bytt øvelse'),
@@ -295,7 +295,6 @@ export function editPage(root, workoutId) {
       h('section', { class: 'ed-part' },
         h('div', { class: 'ed-part-head' }, h('h2', {}, 'Om økta')),
         textField('Beskrivelse', workout.title, 'F.eks. bein og rygg', (v) => { workout.title = v; save(); }),
-        textField('Dag', workout.day ?? '', 'Valgfritt', optional('day')),
         textField('Merknad', workout.footnote ?? '', 'Valgfritt', optional('footnote'))),
       h('div', { class: 'ed-end' },
         h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: leave }, 'Ferdig'),

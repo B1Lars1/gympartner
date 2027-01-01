@@ -56,13 +56,6 @@ test('bare avhukede sett lagres', () => {
   assert.equal(store.nextWorkoutId(), 'okt2');
 });
 
-test('ukeplanen teller fra mandag og stopper på uke 10', () => {
-  store.setPlanWeek(5, new Date(2027, 2, 24));
-  assert.equal(store.planWeek(new Date(2027, 2, 28)), 5); // søndag, etter overgang til sommertid
-  assert.equal(store.planWeek(new Date(2027, 2, 29)), 6);
-  assert.equal(store.planWeek(new Date(2028, 0, 1)), 10);
-});
-
 test('sikkerhetskopi kan leses inn igjen, og andre filer avvises', () => {
   const backup = store.exportData();
   store.deleteSession(store.getSessions()[0].id);
@@ -260,11 +253,11 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
   assert.equal(entryIn(draft, 'oppvarming').sets[0].done, true);
   assert.equal(entryIn(draft, 'intervaller'), undefined);
   assert.deepEqual(entryIn(s.getDraft('okt2'), 'bicepscurl').sets.map((x) => [x.kg, x.done]), [[8, true], [8, false], [8, false]]);
-  assert.deepEqual(s.getSettings(), { sound: 'mix', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null });
+  assert.deepEqual(s.getSettings(), { sound: 'mix', via: 'ambient', lastBackup: null });
   assert.deepEqual(s.getTimers().map((t) => t.name), ['Mandag 8'], 'bare den hun har endret selv');
   assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
   s.setSettings({});
-  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 3);
+  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 4);
 });
 
 test('data fra versjon 2: nye standarder kommer inn, men det hun har endret selv, blir stående', async () => {
@@ -353,4 +346,24 @@ test('alle filer appen trenger er med i frakoblet-listen', () => {
       if (/\.(css|js)$/.test(f)) assert.ok(sw.includes(`'${dir}/${f}'`), `${dir}/${f} mangler i sw.js`);
     }
   }
+});
+
+test('versjon 3: ukedagene og ukeplanen er borte, og alt annet er som før', async () => {
+  const tip = 'Som mandag. Bruk gjerne litt lettere vekt hvis beina er slitne';
+  const before = JSON.parse(store.exportData());
+  const workout = (items) => ({ id: 'okt3', name: 'Økt 3', title: 'Min', day: 'Fredag/helg', parts: [{ title: 'Styrke', items }] });
+  mem.set('gympartner.v1', JSON.stringify({
+    ...before, version: 3,
+    workouts: [workout([{ exerciseId: 'kneboy', sets: 3, reps: [8, 8], tip }, { exerciseId: 'planke', sets: 3, sec: [30, 45], tip: 'Mandag er best' }])],
+    drafts: { okt3: { id: 'd', workoutId: 'okt3', name: 'Økt 3', title: 'Min', day: 'Fredag/helg', startedAt: '2027-01-03T10:00:00.000Z', note: 'n', parts: [{ title: 'Styrke' }], entries: [{ exerciseId: 'kneboy', part: 0, tip, sets: [{ kg: 40, reps: 8, sec: null, done: true }] }] } },
+    settings: { sound: 'mix', planStart: '2027-01-03T23:00:00.000Z', lastBackup: null },
+  }));
+  const s = await import('../js/store.js?v3');
+  const [w] = s.getWorkouts();
+  assert.equal('day' in w, false);
+  assert.deepEqual(w.parts[0].items.map((x) => x.tip), ['Bruk gjerne litt lettere vekt hvis beina er slitne', 'Mandag er best'], 'bare det appen skrev');
+  const d = s.getDraft('okt3');
+  assert.deepEqual([d.day, d.note, d.entries[0].sets[0].kg, d.entries[0].sets[0].done], [undefined, 'n', 40, true]);
+  assert.deepEqual(s.getSettings(), { sound: 'mix', via: 'ambient', lastBackup: null });
+  assert.deepEqual(s.getSessions().length, before.sessions.length);
 });

@@ -2,6 +2,11 @@
 //
 // mix     «Med musikk»: Web Audio oppå andre appers musikk. Klokka er telefonens, lyden legges etter den.
 //         iOS demper dette på lydløs og når skjermen låses, og det kan ikke appen se eller gjøre noe med.
+//         Noen iPhoner stanser musikken likevel. Derfor finnes det flere veier (`via`), og lydveiviseren finner den som virker:
+//           ambient  Web Audio, og vi ber uttrykkelig om å spille oppå. Slik er det fra start.
+//           plain    Web Audio uten at vi ber om noe, og uten den dype tonen under.
+//           track    hele økta som ett lydspor, men med beskjed om å spille oppå.
+//           voice    telefonens egen stemme. Den har sin egen lydkanal i iOS og demper musikken mens den snakker.
 // always  «Uten musikk»: hele økta er ett lydspor i et <audio>-element, og sporet er klokka. iOS regner det
 //         som avspilling, så signalene høres på lydløs og med låst skjerm, men annen musikk stopper.
 
@@ -98,19 +103,25 @@ export function wavParts(cues, sec) {
 
 // ---------- Avspillere ----------
 
-// Er typen «auto», kan iOS stanse musikken fra andre apper når vi spiller, og når vi slutter. Derfor er den alltid
+// Er typen «auto», kan iOS stanse musikken fra andre apper når vi spiller, og når vi slutter. Derfor er den
 // «ambient» (spiller oppå), fra appen åpnes, og bare noe annet mens en økt uten musikk går.
 function setAudioSession(type = 'ambient') {
   try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* eldre iOS */ }
 }
 setAudioSession();
 
+/** Safari sender ikke samme type to ganger, og kan ha overstyrt den i mellomtida. Veien om «auto» får den sendt på nytt. */
+function askToMix() {
+  setAudioSession('auto');
+  setAudioSession('ambient');
+}
+
 class TrackPlayer {
   #wanted = false; // skal det spille? Avvik betyr at telefonen har grepet inn.
   #off = new AbortController();
 
-  constructor(cues, sec, on) {
-    setAudioSession('playback');
+  constructor(cues, sec, on, session = 'playback') {
+    setAudioSession(session);
     this.on = on;
     this.url = URL.createObjectURL(new Blob(wavParts(cues, sec), { type: 'audio/wav' }));
     this.audio = new Audio(this.url);
@@ -217,16 +228,22 @@ class MixPlayer extends ClockPlayer {
 
   constructor(cues, on, session) {
     super({ ontick: () => { this.#sync(); on.ontick(); } });
-    setAudioSession(session); // må stå før AudioContext lages
+    const claim = session ? () => setAudioSession(session) : askToMix;
+    claim(); // må stå før AudioContext lages
     this.cues = cues;
     this.ctx = new AudioContext(); // ny hver gang: iOS kan etterlate en gammel stum
+    claim();
     const { signal } = this.#off;
-    this.ctx.addEventListener('statechange', () => { if (this.playing) this.#schedule(); }, { signal });
+    this.ctx.addEventListener('statechange', () => {
+      if (this.ctx.state === 'running') claim();
+      if (this.playing) this.#schedule();
+    }, { signal });
     // iOS stopper lyden ved låst skjerm og samtaler. Vekk den så snart hun er tilbake.
     const wake = () => this.#wake();
     document.addEventListener('visibilitychange', wake, { signal });
     document.addEventListener('pointerdown', wake, { signal });
 
+    if (session === 'auto') return;
     const tone = new OscillatorNode(this.ctx, { frequency: HUM.freq });
     tone.connect(new GainNode(this.ctx, { gain: HUM.level })).connect(this.ctx.destination);
     tone.start();
@@ -296,28 +313,90 @@ class MixPlayer extends ClockPlayer {
   }
 }
 
+/** Telefonens egen stemme: «Hardt», «Rolig», «3, 2, 1». */
+class VoicePlayer extends ClockPlayer {
+  #timer;
+
+  constructor(cues, on) {
+    super(on);
+    this.cues = cues;
+  }
+
+  #say(text, volume = 1) {
+    this.words = Object.assign(new SpeechSynthesisUtterance(text), { lang: 'nb-NO', rate: 1.1, volume }); // holdes i live, ellers kan Safari avbryte den
+    speechSynthesis.speak(this.words);
+  }
+
+  #next() {
+    clearTimeout(this.#timer);
+    if (!this.playing) return;
+    const now = this.time();
+    const cue = this.cues.find((c) => c.at > now);
+    if (!cue) return;
+    this.#timer = setTimeout(() => {
+      if (this.time() - cue.at < .5) this.#say(cue.say); // ikke det som skulle vært sagt mens skjermen var låst
+      this.#next();
+    }, (cue.at - now) * 1000 + 5);
+  }
+
+  #hush() {
+    clearTimeout(this.#timer);
+    speechSynthesis.cancel();
+  }
+
+  play() {
+    super.play();
+    this.#say('.', 0); // iOS slipper stemmen til først når den er brukt i et trykk
+    this.#next();
+  }
+
+  pause() {
+    super.pause();
+    this.#hush();
+  }
+
+  seek(t) {
+    super.seek(t);
+    this.#hush();
+    this.#next();
+  }
+
+  /** Lar stemmen snakke ferdig. */
+  release() {
+    super.pause();
+    clearTimeout(this.#timer);
+  }
+}
+
+/** Veiene lydveiviseren prøver, den vi helst vil bruke først. */
+export const ways = () => ['ambient', 'plain', 'track', ...(globalThis.speechSynthesis ? ['voice'] : [])];
+
 /**
  * on: { ontick, onpause, onplay, onfail }. De tre siste gjelder når telefonen griper inn. Nekter den å spille
  * lydsporet, har Web Audio overtatt når onfail kalles: fortsatt hørbart på lydløs, men bare med skjermen på.
  */
-export function createPlayer(sound, cues, sec, on) {
-  if (sound !== 'always') return new MixPlayer(cues, on);
+export function createPlayer(sound, cues, sec, on, via) {
+  const alone = sound === 'always';
+  if (!alone && via === 'voice' && ways().includes(via)) return new VoicePlayer(cues, on);
+  if (!alone && via !== 'track') return new MixPlayer(cues, on, via === 'plain' ? 'auto' : undefined);
+  const session = alone ? 'playback' : 'ambient';
   let player = new TrackPlayer(cues, sec, {
     ...on,
     onfail: (at, playing) => {
-      player = new MixPlayer(cues, on, 'playback');
+      player = new MixPlayer(cues, on, session);
       player.seek(at);
       if (playing) player.play();
       on.onfail();
     },
-  });
+  }, session);
   return Object.fromEntries(['time', 'play', 'pause', 'seek', 'release', 'destroy'].map((name) => [name, (t) => player[name](t)]));
 }
 
-const DEMO = [[.25, 'start'], [2, 'tick'], [3, 'tick'], [4, 'tick'], [5, 'go'], [7, 'bell']].map(([at, type]) => ({ at, type }));
+const DEMO = [[.25, 'start', 'Klar'], [2, 'tick', '3'], [3, 'tick', '2'], [4, 'tick', '1'], [5, 'go', 'Hardt'], [7, 'bell', 'Pause']]
+  .map(([at, type, say]) => ({ at, type, say }));
 
 /** Spiller startsignal, nedtelling, hardt og ringeklokka gjennom nøyaktig samme avspiller som økta. Returnerer en stoppfunksjon. */
-export function playDemo(sound, { onend, onfail }) {
+export function playDemo(sound, { onend, onfail, via }) {
   let over = false;
   const end = () => {
     if (over) return;
@@ -330,7 +409,7 @@ export function playDemo(sound, { onend, onfail }) {
     onpause: end,
     onplay: () => {},
     onfail,
-  });
+  }, via);
   player.play();
   return end;
 }

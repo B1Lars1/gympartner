@@ -7,7 +7,7 @@
 // mange runder, så der merkes rundene en øvelse ikke skal ha, med `skip` i stedet.
 
 import { clock, dateLong, dateRelative, dateShort, h, icon, num, parseNum, sheet, toast } from '../ui.js';
-import { FREE_WORKOUT, INTERVAL_PLAN, PLAN_WEEKS, planTimerId } from '../data/program.js';
+import { FREE_WORKOUT } from '../data/program.js';
 import { totalSec } from '../data/presets.js';
 import { pickAlternative, pickExercise, showHowTo } from '../exercise-sheets.js';
 import { secText, timerForDraft } from '../timer/engine.js';
@@ -17,7 +17,7 @@ import { intervalList, pauseSheet } from './timer.js';
 import {
   buildDraft, buildEntry, defaultItem, deleteSession, differsFromWorkout, discardDraft, evenRounds, finishDraft, getDraft,
   getExercise, getSession, getSessions, getTimer, getTimers, getWorkout, isLogged, lastEntry, lastSaveOk,
-  planWeek, restoreSession, saveDraft, saveWorkout, setPlanWeek, subscribe, targetText, updateSession, workoutFrom,
+  restoreSession, saveDraft, saveWorkout, subscribe, targetText, updateSession, workoutFrom,
 } from '../store.js';
 
 const isToday = (date) => new Date(date).toDateString() === new Date().toDateString();
@@ -611,7 +611,7 @@ function renderWorkout(root, workoutId, mount) {
   const ctx = { draft, opened, changed, build, restructure, add, addIntervals, swap, remove, move, oncheck, finish, sync, show: (id) => show(rowOf(id)) };
   root.replaceChildren(
     backLink('#hjem', 'Trening'),
-    h('header', { class: 'page-head' }, pageTitle(draft.name, draft.title, draft.day), sub),
+    h('header', { class: 'page-head' }, pageTitle(draft.name, draft.title), sub),
     stored && !isToday(stored.startedAt) ? h('section', { class: 'card wo-stale' },
       h('h2', {}, 'Du har en påbegynt økt'),
       h('p', { class: 'muted' }, `Den er fra ${dateLong(stored.startedAt)} og er ikke fullført.`),
@@ -633,10 +633,8 @@ function renderWorkout(root, workoutId, mount) {
 }
 
 /** Navnet står over tittelen, med mindre økta bare har det ene. */
-const pageTitle = (name, title, day) => {
-  const kicker = facts(title && title !== name && name, day);
-  return [kicker && h('p', { class: 'kicker' }, kicker), h('h1', {}, title || name)].filter(Boolean);
-};
+const pageTitle = (name, title) => [
+  title && title !== name && h('p', { class: 'kicker' }, name), h('h1', {}, title || name)].filter(Boolean);
 
 function askAboutUnchecked(left, noneDone) {
   if (noneDone) {
@@ -727,11 +725,7 @@ function planPart(ctx) {
   const entry = entries.find((e) => exerciseOf(e).type === 'interval');
   const others = exerciseList({ ...ctx, entries: entries.filter((e) => e !== entry) }); // oppvarming i eldre utkast, eller øvelser hun har satt inn
   const hasOther = entries.some((e) => isLogged(exerciseOf(e))) || draft.parts.length === 1;
-  const week = planWeek();
-  const programs = () => intervalList({
-    workoutId: draft.workoutId,
-    suggested: entry.timerId === 'plan' ? { timerId: planTimerId(week), text: `Forslag for uke ${week}` } : entry.timerId && { timerId: entry.timerId, text: 'Forslag' },
-  });
+  const programs = () => intervalList({ workoutId: draft.workoutId });
   const set = entry?.sets[0];
   const mark = (done, timerName) => {
     set.done = done;
@@ -772,9 +766,7 @@ function planPart(ctx) {
   }
 
   const el = h('section', { class: 'section' },
-    h('div', { class: 'section-head wo-plan-head' },
-      h('h2', {}, part.title),
-      entry?.timerId === 'plan' && !set.done && quietButton('down', `Uke ${week} av ${PLAN_WEEKS}`, () => pickWeek(week, build))),
+    h('div', { class: 'section-head' }, h('h2', {}, part.title)),
     part.note && h('p', { class: 'muted' }, part.note),
     others.list && h('div', { class: 'wo-others' }, others.list),
     content,
@@ -826,7 +818,7 @@ function exerciseList(ctx) {
 function checkRow({ draft, changed, remove }, entry) {
   const ex = exerciseOf(entry);
   const [set] = entry.sets;
-  const timerId = entry.timerId === 'plan' ? planTimerId(planWeek()) : entry.timerId;
+  const timerId = entry.timerId !== 'plan' && entry.timerId;
   const timer = timerId && getTimer(timerId);
   return checkItem({
     ex,
@@ -861,25 +853,6 @@ function pickProgram(title, { workoutId, onpick }) {
     title,
     body: h('ul', { class: 'wo-times' }, programs.map(row)),
     actions: onpick ? [{ label: 'Noe annet', onclick: () => onpick() }] : [],
-  });
-}
-
-/** Uka hun er på i planen, og hva planen foreslår. */
-function pickWeek(week, onchange) {
-  return sheet({
-    title: 'Hvilken uke er du på?',
-    body: [
-      h('div', { class: 'wo-weeks num' }, Array.from({ length: PLAN_WEEKS }, (_, i) => h('button', {
-        type: 'button', 'aria-label': `Uke ${i + 1}`, 'aria-pressed': String(i + 1 === week),
-        onclick: (e) => {
-          e.currentTarget.closest('dialog').close();
-          if (!setPlanWeek(i + 1)) toast('Uka er ikke lagret');
-          onchange();
-        },
-      }, i + 1))),
-      h('dl', { class: 'wo-plan' }, INTERVAL_PLAN.map(({ weeks, timerId }) => h('div', { 'aria-current': weeks.includes(week) && 'step' },
-        h('dt', { class: 'num' }, `Uke ${weeks.join('–')}`), h('dd', {}, getTimer(timerId).name)))),
-    ],
   });
 }
 

@@ -13,7 +13,7 @@ Ta en sikkerhetskopi av og til: **Statistikk → Lagre sikkerhetskopi**.
 
 ## Endre innholdet
 
-- `js/data/program.js`: øvelser, sett, reps, kommentarer og ukeplanen for økt 3. Ikke endre `id` på en øvelse, for den kobler øvelsen til historikken.
+- `js/data/program.js`: øvelser, sett, reps og kommentarer. Ikke endre `id` på en øvelse, for den kobler øvelsen til historikken.
 - `js/data/presets.js`: intervalløktene appen starter med.
 - `sw.js`: øk `VERSION` ved hver endring, ellers får ikke telefonen den nye versjonen. Nye filer må inn i listen der.
 

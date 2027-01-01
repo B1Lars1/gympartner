@@ -1,12 +1,12 @@
 // Øktene hun starter med, skrevet av fra treningsplanen. Hun kan endre dem i appen;
 // da ligger hennes versjon i lageret, og denne brukes ikke lenger.
 //
-// Økt: { id, name, title, day?, footnote?, parts }
+// Økt: { id, name, title, footnote?, parts }
 // Del: { title, note?, items, rounds?, bonus?, timerId?, plan? }
 //   rounds  sirkel: øvelsene gjøres etter hverandre, runde for runde (alle har like mange sett)
 //   bonus   frivillig del
 //   timerId timeren som går gjennom øvelsene i delen
-//   plan    hun velger blant intervallprogrammene, og ukeplanen (INTERVAL_PLAN) foreslår ett
+//   plan    hun velger blant intervallprogrammene
 // Øvelse i økta: { exerciseId, sets, reps?: [fra, til], sec?: [fra, til], detail?, tip?, timerId?, since? }
 //   since   da reps eller sekunder i planen ble endret: tallene hun hadde før det, fylles ikke ut
 //   detail og tip overstyrer teksten i øvelsesbiblioteket
@@ -15,7 +15,6 @@ export const WORKOUTS = [
   {
     id: 'okt1',
     name: 'Økt 1',
-    day: 'Mandag',
     title: 'Bein og rygg',
     parts: [
       {
@@ -35,7 +34,6 @@ export const WORKOUTS = [
   {
     id: 'okt2',
     name: 'Økt 2',
-    day: 'Onsdag',
     title: 'Overkropp, kjerne og mage',
     parts: [
       {
@@ -75,7 +73,6 @@ export const WORKOUTS = [
   {
     id: 'okt3',
     name: 'Økt 3',
-    day: 'Fredag/helg',
     title: 'Intervaller og styrke på slutten',
     footnote: 'Teknikk går foran vekt, spesielt på knebøy når du er sliten etter intervallene.',
     parts: [
@@ -91,8 +88,8 @@ export const WORKOUTS = [
         note: 'Hvis du har overskudd etter intervallene',
         bonus: true,
         items: [
-          { exerciseId: 'kneboy', sets: 3, reps: [8, 8], detail: 'Med stang', tip: 'Som mandag. Bruk gjerne litt lettere vekt hvis beina er slitne' },
-          { exerciseId: 'hip-thrust', sets: 3, reps: [10, 10], tip: 'Med stang og vekter, som mandag' },
+          { exerciseId: 'kneboy', sets: 3, reps: [8, 8], detail: 'Med stang', tip: 'Bruk gjerne litt lettere vekt hvis beina er slitne' },
+          { exerciseId: 'hip-thrust', sets: 3, reps: [10, 10], tip: 'Med stang og vekter' },
           { exerciseId: 'toying', sets: 1, detail: '5–10 min' },
         ],
       },
@@ -102,14 +99,3 @@ export const WORKOUTS = [
 
 /** Egen økt, for når hun vil gjøre noe helt annet. */
 export const FREE_WORKOUT = { id: 'fri', name: 'Egen økt', title: 'Egen økt', parts: [{ title: 'Øvelser', items: [] }] };
-
-// Ukeplan for intervallene i økt 3.
-export const INTERVAL_PLAN = [
-  { weeks: [1, 2], timerId: 'ida' },
-  { weeks: [3, 4], timerId: 'ida' },
-  { weeks: [5, 6], timerId: 'gerilja' },
-  { weeks: [7, 8], timerId: 'pyramide' },
-  { weeks: [9, 10], timerId: '4x4' },
-];
-export const PLAN_WEEKS = 10;
-export const planTimerId = (week) => INTERVAL_PLAN.find((p) => p.weeks.includes(week)).timerId;
