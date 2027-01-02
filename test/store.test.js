@@ -420,3 +420,23 @@ test('mørke stiler følger valget hennes, ikke telefonen direkte', () => {
     assert.ok(!readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').includes('prefers-color-scheme'), f);
   }
 });
+
+test('annen oppvarming gjelder økta, og malen bare hvis hun vil ha det sånn neste gang', async () => {
+  const s = await freshStore('oppvarming');
+  const draft = s.buildDraft('okt1');
+  const [first] = draft.entries;
+  const plan = first.detail;
+  first.detail = '10 min på romaskin';
+  first.sets[0].done = true;
+  assert.equal(s.differsFromWorkout(draft), true);
+  // Et utkast fra forrige versjon har et grunnlag uten teksten.
+  const old = JSON.stringify(s.getWorkout('okt1').parts.map((p) => [p.title, p.items.map((x) => [x.exerciseId, x.sets, x.timerId])]));
+  assert.equal(s.differsFromWorkout({ ...draft, base: old }), true);
+  s.saveDraft(draft);
+  const { id } = s.finishDraft('okt1');
+  assert.equal(s.getSession(id).entries[0].detail, '10 min på romaskin');
+  assert.equal(s.buildDraft('okt1').entries[0].detail, plan);
+  assert.deepEqual(s.ideasFor('oppvarming', 'okt1').slice(0, 2), [plan, '10 min på romaskin']);
+  s.saveWorkout(s.workoutFrom(draft));
+  assert.equal(s.buildDraft('okt1').entries[0].detail, '10 min på romaskin');
+});

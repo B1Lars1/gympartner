@@ -9,6 +9,8 @@
 // also:  andre navn hun kan søke på (body, per bevegelse: ord for kroppsdelen)
 // each:  reps eller sekunder gjelder per 'bein', 'arm' eller 'side'
 //
+// perHand: kg føres per hånd, så «løftet til sammen» teller begge
+//
 // `id` kobler øvelsen til historikk og statistikk, og må aldri endres.
 
 export const GROUPS = ['Bein', 'Sete', 'Rygg', 'Bryst', 'Skuldre', 'Armer', 'Mage', 'Annet'];
@@ -69,7 +71,7 @@ const LIST = [
   ['manualpress', 'Benkpress med manualer', 'weight', 'press', 'Manualer og benk', { tip: 'Albuene litt ned fra skulderhøyde', also: 'dumbbell bench press' }],
   ['brystpress', 'Brystpress', 'weight', 'press', 'Apparat', { tip: 'Skuldrene ned og bak', also: 'chest press' }],
 
-  ['skulderpress', 'Skulderpress med manualer', 'weight', 'skulder', 'Manualer', { tip: 'Sittende eller stående', also: 'shoulder press military press' }],
+  ['skulderpress', 'Skulderpress med manualer', 'weight', 'skulder', 'Manualer', { perHand: true, tip: 'Sittende eller stående', also: 'shoulder press military press' }],
   ['skulderpress-apparat', 'Skulderpress i apparat', 'weight', 'skulder', 'Apparat', { tip: 'Hold ryggen inntil puten', also: 'shoulder press' }],
   ['stangpress', 'Skulderpress med stang', 'weight', 'skulder', 'Stang', { tip: 'Stram mage og sete', also: 'overhead press military press militærpress' }],
   ['sidehev', 'Sidehev', 'weight', 'skulder', 'Manualer', { tip: 'Løft til skulderhøyde', also: 'lateral raise side raise' }],
@@ -79,7 +81,7 @@ const LIST = [
   ['kickback', 'Triceps kickback', 'weight', 'triceps', 'Manual og benk', { each: 'arm', tip: 'Hold overarmen i ro', also: 'triceps spark' }],
   ['benkdips', 'Dips på benk', 'optional', 'triceps', 'Benk', { tip: 'Ryggen tett inntil benken', also: 'bench dips dip' }],
 
-  ['bicepscurl', 'Bicepscurl', 'weight', 'biceps', 'Manualer', { tip: 'Hold ryggen rett', also: 'biceps curl krøll' }],
+  ['bicepscurl', 'Bicepscurl', 'weight', 'biceps', 'Manualer', { perHand: true, tip: 'Hold ryggen rett', also: 'biceps curl krøll' }],
   ['hammercurl', 'Hammercurl', 'weight', 'biceps', 'Manualer', { tip: 'Håndflatene mot hverandre', also: 'hammer curl' }],
   ['kabelcurl', 'Bicepscurl i kabel', 'weight', 'biceps', 'Kabel', { tip: 'Albuene i ro inntil kroppen', also: 'cable curl' }],
   ['stangcurl', 'Bicepscurl med stang', 'weight', 'biceps', 'Stang', { tip: 'Ikke sving med kroppen', also: 'barbell curl' }],
@@ -98,10 +100,10 @@ const LIST = [
   ['omvendt-crunch', 'Omvendt crunch', 'time', 'nedre', 'Matte', { tip: 'Rull bekkenet opp fra gulvet', also: 'reverse crunch' }],
   ['fjellklatrer', 'Fjellklatrer', 'time', 'nedre', 'Uten utstyr', { tip: 'Kneet mot brystet, hoftene lavt', also: 'mountain climber' }],
 
-  ['oppvarming', 'Oppvarming', 'check', 'annet', '', { tip: 'Puls opp, ledd i bevegelse', also: 'warmup' }],
+  ['oppvarming', 'Oppvarming', 'check', 'annet', '', { tip: 'Puls opp, ledd i bevegelse', also: 'warmup', ideas: ['5 min på tredemølle', '5 min på sykkel', '5 min på romaskin', '5 min på ellipsemaskin'] }],
   ['intervaller', 'Intervaller', 'interval', 'annet', 'Tredemølle', { also: 'løping tredemølle sykkel cardio kondisjon' }],
-  ['toying', 'Nedtrapping og tøying', 'check', 'annet', '', { tip: 'Fokus på legger, lår og hofter', also: 'stretching uttøying cooldown' }],
+  ['toying', 'Nedtrapping og tøying', 'check', 'annet', '', { tip: 'Fokus på legger, lår og hofter', also: 'stretching uttøying cooldown', ideas: ['5 min rolig gange', '5 min tøying', '10 min tøying'] }],
 ];
 
-/** Ferdige øvelser: { id, name, type, move, group, muscles, body?, gear, each?, detail?, tip?, also? } */
+/** Ferdige øvelser: { id, name, type, move, group, muscles, body?, gear, each?, perHand?, detail?, tip?, also? } */
 export const LIBRARY = LIST.map(([id, name, type, move, gear, rest]) => ({ id, name, type, move, ...MOVES[move], gear, ...rest }));

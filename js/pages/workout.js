@@ -6,7 +6,7 @@
 // tilbake. Har hun ikke gjort noe på øvelsen, flyttes den helt ut, til draft.stash. I en sirkel må alle ha like
 // mange runder, så der merkes rundene en øvelse ikke skal ha, med `skip` i stedet.
 
-import { cameFrom, clock, dateField, dateFull, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, num, parseNum, redraw, sheet, toast } from '../ui.js';
+import { cameFrom, clock, dateField, dateFull, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, kgUnit, num, parseNum, redraw, sheet, timesLifted, toast } from '../ui.js';
 import { FREE_WORKOUT } from '../data/program.js';
 import { totalSec } from '../data/presets.js';
 import { pickAlternative, pickExercise, showHowTo } from '../exercise-sheets.js';
@@ -16,7 +16,7 @@ import { confetti } from '../confetti.js';
 import { intervalList, pauseSheet } from './timer.js';
 import {
   buildDraft, buildEntry, defaultItem, deleteSession, differsFromWorkout, discardDraft, draftKey, evenRounds, finishDraft, getDraft,
-  getExercise, getSession, getSessions, getTimer, getTimers, getWorkout, isLogged, lastEntry, lastSaveOk, moveSession,
+  getExercise, getSession, getSessions, getTimer, getTimers, getWorkout, ideasFor, isLogged, lastEntry, lastSaveOk, moveSession,
   readKey, restoreSession, saveDraft, saveWorkout, subscribe, targetText, updateSession, workoutFrom,
 } from '../store.js';
 
@@ -54,7 +54,7 @@ function setsText(ex, sets) {
     runs.at(-1).reps.push(s.reps ?? 0);
   }
   if (runs.length === 1 && !runs[0].kg) return `${runs[0].reps.join(', ')} reps${each}`;
-  return facts(...runs.map((r) => `${r.kg ? `${num(r.kg)} kg` : 'uten vekt'} × ${r.reps.join(', ')}`.replaceAll(' ', '\u00a0'))) + each;
+  return facts(...runs.map((r) => `${r.kg ? `${num(r.kg)} ${r === runs[0] ? kgUnit(ex) : 'kg'}` : 'uten vekt'} × ${r.reps.join(', ')}`.replaceAll(' ', '\u00a0'))) + each;
 }
 
 const lastText = (ex, last, workoutId) =>
@@ -128,7 +128,7 @@ function numberField({ set, key, label, unit, placeholder, optional, onfocus, on
   });
   const sync = () => { if (document.activeElement !== input) input.value = set[key] == null ? '' : num(set[key]); };
   return {
-    el: h('label', { class: `wo-field ${optional ? 'is-optional' : ''} ${unit.includes('per ') ? 'is-wide' : ''}` }, input, h('span', { 'aria-hidden': 'true' }, unit)),
+    el: h('label', { class: `wo-field ${optional ? 'is-optional' : ''} ${/\bper\b/.test(unit) ? 'is-wide' : ''} ${unit.startsWith('kg per') ? 'is-hand' : ''}` }, input, h('span', { 'aria-hidden': 'true' }, unit)),
     input,
     isMissing: () => !optional && set[key] == null,
     sync,
@@ -146,7 +146,7 @@ function setFields(ex, sets, set, label, onchange, timeUnit) {
   let followers = [];
   return [
     numberField({
-      set, key: 'kg', label: `${label}, kilo${optional ? ', tomt betyr kroppsvekt' : ''}`, unit: 'kg', placeholder: optional ? 'egenvekt' : '–', optional,
+      set, key: 'kg', label: `${label}, kilo${ex.perHand ? ' per hånd' : ''}${optional ? ', tomt betyr kroppsvekt' : ''}`, unit: kgUnit(ex), placeholder: optional ? 'egenvekt' : '–', optional,
       onfocus: () => { followers = sets.slice(sets.indexOf(set) + 1).filter((s) => !s.done && s.kg === set.kg); },
       oninput: () => {
         followers.forEach((s) => { if (!s.done) s.kg = set.kg; });
@@ -219,24 +219,56 @@ function fold({ id, name, meta, done, pinned, body, syncBody, opened, onremove }
 }
 
 /** Rad som bare hukes av: oppvarming, tøying og intervaller. meta() gir linja under navnet. */
-function checkItem({ ex, meta, isDone, toggle, extra, onremove }) {
+function checkItem({ ex, meta, isDone, toggle, extra, onremove, onedit }) {
   const check = checkButton(`${ex.name}, ferdig`, isDone, toggle);
-  const metaEl = h('p', { class: 'wo-meta' });
+  const metaEl = h('span');
+  const edit = onedit && h('button', { type: 'button', class: 'wo-edit', 'aria-label': `Endre ${lower(ex.name)}`, onclick: onedit }, 'Endre');
+  const line = h('p', { class: 'wo-meta' }, metaEl, edit);
   const el = h('li', { class: 'wo-item', 'data-id': ex.id },
     h('div', { class: 'wo-single' },
       h('div', { class: 'wo-head-text' },
         h('h3', { class: 'wo-name' }, ex.name),
-        metaEl,
+        line,
         ex.tip && h('p', { class: 'wo-tip' }, ex.tip)),
       check.el, removeButton(ex.name, onremove)),
     extra);
   const sync = () => {
     el.classList.toggle('is-done', isDone());
     metaEl.textContent = meta();
-    metaEl.hidden = !metaEl.textContent;
+    line.hidden = !metaEl.textContent && !edit;
     check.sync();
   };
   return { el, done: isDone, sync };
+}
+
+/** Hva hun gjør som oppvarming eller tøying. entry.detail endres mens hun skriver, så ingenting går tapt om arket lukkes. */
+function editActivity(entry, workoutId, { help, onchange }) {
+  const { name } = getExercise(entry.exerciseId);
+  const use = (text) => {
+    if (text.trim()) entry.detail = text.trim(); else delete entry.detail;
+    onchange();
+  };
+  const input = h('input', {
+    class: 'input input-line', id: 'wo-activity', type: 'text', value: entry.detail ?? '', maxlength: 120, autocomplete: 'off', enterkeyhint: 'done',
+    placeholder: 'F.eks. 10 min på romaskin', oninput: () => use(input.value), onkeydown: (e) => { if (e.key === 'Enter') input.blur(); },
+  });
+  const ideas = ideasFor(entry.exerciseId, workoutId).filter((text) => text !== entry.detail);
+  return sheet({
+    title: name,
+    body: [
+      help && h('p', {}, help),
+      h('label', { class: 'label wo-activity', for: 'wo-activity' }, 'Hva gjør du?'), input,
+      ideas.length > 0 && h('ul', { class: 'wo-times' }, ideas.map((text) => h('li', {}, h('button', {
+        type: 'button', onclick: (e) => { use(text); e.currentTarget.closest('dialog').close(); },
+      }, h('span', { class: 'wo-times-name' }, text))))),
+    ].filter(Boolean),
+    actions: [{ label: 'Ferdig', kind: 'primary' }],
+    onopen: (dlg) => { // ellers kommer tastaturet opp over forslagene
+      const title = dlg.querySelector('h2');
+      title.tabIndex = -1;
+      title.focus();
+    },
+  });
 }
 
 /** Blir stående til lagringen virker igjen. */
@@ -837,7 +869,7 @@ function checkRow({ draft, changed, remove }, entry) {
   const timer = timerId && getTimer(timerId);
   return checkItem({
     ex,
-    meta: () => (entry.timerName && entry.timerName !== timer?.name ? `Kjørt: ${entry.timerName}` : facts(timer?.name, ex.detail)),
+    meta: () => (entry.timerName && entry.timerName !== timer?.name ? `Kjørt: ${entry.timerName}` : facts(timer?.name, ex.type === 'check' ? entry.detail : ex.detail)),
     isDone: () => set.done,
     toggle: () => {
       set.done = !set.done;
@@ -846,6 +878,10 @@ function checkRow({ draft, changed, remove }, entry) {
       changed();
     },
     onremove: () => remove(entry),
+    onedit: ex.type === 'check' && !timer && (() => editActivity(entry, draft.workoutId, {
+      help: draft.workoutId !== FREE_WORKOUT.id && 'Gjelder denne gangen. Når du er ferdig, kan du velge å ha det sånn neste gang også.',
+      onchange: () => { draft.edited = true; changed(); },
+    })),
     extra: !draft.date && (timer ? h('a', { class: 'btn btn-block wo-outline', href: `#timer-${timerId}~${draft.workoutId}` },
       icon('play'), 'Start timeren', h('span', { class: 'num' }, clock(totalSec(timer))))
       : ex.type === 'interval' && h('button', {
@@ -1062,7 +1098,7 @@ function summarize(draft, items) {
     first: !getSessions().some((s) => s.workoutId === workoutId),
     intervals: done.some((it) => it.ex.type === 'interval'),
     sets: sum(logged, (it) => it.sets.length),
-    kg: sum(logged, ({ ex, sets }) => sum(sets, (s) => (s.kg ?? 0) * (s.reps ?? 0)) * (ex.each ? 2 : 1)),
+    kg: sum(logged, ({ ex, sets }) => sum(sets, (s) => (s.kg ?? 0) * (s.reps ?? 0)) * timesLifted(ex)),
     better: logged.flatMap(({ ex, sets }) => {
       const last = lastOf(ex, draft);
       const text = last?.workoutId === workoutId && improvement(ex, sets, last);
@@ -1124,11 +1160,12 @@ function changesIn(template, plan) {
       const b = now[keys[1].indexOf(key)];
       const isSwap = a && b && a.exerciseId !== b.exerciseId;
       const more = a && b && !rounds && a.sets !== b.sets;
+      const other = a && b && !isSwap && a.detail !== b.detail;
       const c = isSwap ? change(true, `${name(b)} i stedet for ${lower(name(a))}${more ? `, ${b.sets} sett` : ''}`)
-        : a && b ? change(more, `${name(b)}: ${b.sets} sett i stedet for ${a.sets}`)
+        : a && b ? change(more || other, other ? `${name(b)}: ${b.detail ? lower(b.detail) : 'uten beskrivelse'}` : `${name(b)}: ${b.sets} sett i stedet for ${a.sets}`)
           : b ? change(true, `${name(b)} er lagt til`) : change(true, `${name(a)} er tatt ut`);
       return [key, () => {
-        const item = a && b ? (c.on ? { ...(isSwap ? b : a), sets: b.sets } : a) : (b ? c.on && b : !c.on && a);
+        const item = a && b ? (c.on ? { ...(isSwap ? b : a), sets: b.sets, detail: b.detail } : a) : (b ? c.on && b : !c.on && a);
         return item && before && after && isLogged(getExercise(item.exerciseId)) ? { ...item, sets: round.on ? after : before } : item;
       }];
     }));
@@ -1240,7 +1277,7 @@ export function sessionPage(root, sessionId) {
   const sub = h('p', { class: 'sub' });
 
   function show(entry) {
-    const row = savedItem(entry, { opened, changed });
+    const row = savedItem(entry, { opened, changed, workoutId: session.workoutId });
     rows.push(row);
     list.append(row.el);
   }
@@ -1291,13 +1328,14 @@ export function sessionPage(root, sessionId) {
 }
 
 /** En øvelse i en lagret økt. Alle sett er gjort, så knappen på raden fjerner settet. */
-function savedItem(entry, { opened, changed }) {
+function savedItem(entry, { opened, changed, workoutId }) {
   const { sets, timerName } = entry;
   const ex = getExercise(entry.exerciseId);
   if (!isLogged(ex)) {
     return checkItem({
       ex: { id: ex.id, name: ex.name },
-      meta: () => timerName ?? '',
+      meta: () => timerName ?? entry.detail ?? '',
+      onedit: ex.type === 'check' && (() => editActivity(entry, workoutId, { onchange: changed })),
       isDone: () => sets.length > 0,
       toggle: () => {
         if (sets.length) sets.length = 0;

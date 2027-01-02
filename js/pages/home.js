@@ -1,7 +1,7 @@
 // Forsiden, og lista der hun velger økt.
 
 import { FREE_WORKOUT } from '../data/program.js';
-import { draftKey, getDraft, getDrafts, getExercise, getRunDraft, getRunDrafts, getSessions, getSettings, getWorkouts, mondayOf, nextWorkoutId, setSettings, setWorkouts, subscribe } from '../store.js';
+import { draftKey, getDraft, getDrafts, getExercise, getRunDraft, getRunDrafts, getSessions, getSettings, getWorkouts, mondayOf, nextWorkoutId, setSettings, subscribe } from '../store.js';
 import { cameFrom, dateField, dateFull, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, noon, sheet, upper } from '../ui.js';
 import { addDays, weekView } from '../week.js';
 
@@ -79,13 +79,11 @@ export function pickPage(root, day) {
   const late = isPastDay(day);
   const body = h('div');
   const suffix = (mark) => (late && isPastDay(day) ? `${mark}${day}` : '');
-  let sorting = false;
 
   const draw = () => {
     const workouts = getWorkouts();
     const sessions = getSessions();
     const next = nextWorkoutId();
-    const toggle = (on) => { sorting = on; draw(); body.querySelector('.pick-sort')?.focus({ preventScroll: true }); };
 
     const pickRow = (w) => {
       const last = sessions.find((s) => s.workoutId === w.id);
@@ -101,27 +99,12 @@ export function pickPage(root, day) {
         !late && h('a', { class: 'pick-edit', href: `#rediger-${w.id}`, 'aria-label': `Endre ${w.name}` }, 'Endre'));
     };
 
-    const sortRow = (w, i) => {
-      const move = (dir) => {
-        const list = [...workouts];
-        list.splice(i + dir, 0, ...list.splice(i, 1));
-        setWorkouts(list); // tegner på nytt
-        body.querySelectorAll('.pick-row')[i + dir].querySelector(`[data-dir="${dir}"]`).focus({ preventScroll: true });
-      };
-      const button = (dir, name, label) => h('button', {
-        type: 'button', class: 'icon-btn', 'data-dir': dir, 'aria-label': `Flytt ${w.name} ${label}`, 'aria-disabled': String(!workouts[i + dir]),
-        onclick: () => workouts[i + dir] && move(dir),
-      }, icon(name));
-      return h('li', { class: 'pick-row is-sorting' }, h('span', { class: 'pick-name' }, w.name), button(-1, 'up', 'opp'), button(1, 'down', 'ned'));
-    };
-
     const free = getDraft(FREE_WORKOUT.id + suffix('@'));
     const done = late && sessions.filter((s) => isoDay(s.startedAt) === day).map((s) => s.name);
     body.replaceChildren(
       late ? h('p', { class: 'pick-day' }, `${dateFull(noon(day))}. ${done.length ? `Ført fra før: ${done.join(' og ')}.` : 'Ingen økter er ført.'}`) : '',
-      workouts.length ? h('ul', { class: 'pick-list' }, workouts.map(sorting ? sortRow : pickRow)) : h('p', { class: 'muted' }, 'Du har ingen faste økter.'),
-      workouts.length > 1 && !late ? h('button', { type: 'button', class: 'pick-sort', onclick: () => toggle(!sorting) }, sorting ? 'Ferdig' : 'Endre rekkefølgen') : '',
-      sorting ? '' : h('ul', { class: 'pick-other' },
+      workouts.length ? h('ul', { class: 'pick-list' }, workouts.map(pickRow)) : h('p', { class: 'muted' }, 'Du har ingen faste økter.'),
+      h('ul', { class: 'pick-other' },
         other(`#lop${suffix('-')}`, 'Løpetur ute', getRunDraft(suffix('') || isoDay(Date.now())) ? 'Påbegynt' : 'Skriv hvor langt du løp og hvor lang tid det tok', 'next'),
         other(`#okt-fri${suffix('@')}`, free ? `Fortsett ${nameOf(free)}` : 'Egen økt', free && !late ? `Påbegynt ${dateRelative(free.startedAt)}` : late ? 'Legg til øvelsene du gjorde' : 'Start uten plan, og legg til øvelser underveis', 'next'),
         !late && other('#rediger-ny', 'Lag en fast økt', 'Sett den opp én gang, og velg den herfra siden', 'plus'),

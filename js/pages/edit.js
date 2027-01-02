@@ -145,7 +145,7 @@ export function editPage(root, workoutId) {
       isLogged(ex) && !part.rounds && counter('Sett', item.sets, (n) => { item.sets = n; update(); }),
       isLogged(ex) && rangeField(`${key === 'sec' ? 'Sekunder' : 'Reps'}${per}`, item[key], (range) => { item[key] = range; update(); }),
       ex.type === 'interval' && selectField('Intervaller', item.timerId, [['plan', 'Velges hver gang'], ...getTimers().filter((t) => !t.cycles.some((c) => c.labels)).map((t) => [t.id, t.name])], (v) => { item.timerId = v; update(); }),
-      textField('Merknad', item.detail ?? '', ex.detail ?? 'Valgfritt', (v) => { if (v) item.detail = v; else delete item.detail; update(); }),
+      textField(ex.type === 'check' ? 'Hva du gjør' : 'Merknad', item.detail ?? '', ex.ideas ? `F.eks. ${ex.ideas[0]}` : ex.detail ?? 'Valgfritt', (v) => { if (v) item.detail = v; else delete item.detail; update(); }),
       h('div', { class: 'ed-tools' },
         h('button', { type: 'button', class: 'ed-quiet', onclick: swap }, icon('swap'), 'Bytt øvelse'),
         h('button', { type: 'button', class: 'icon-btn', 'data-at': `up-${id}`, 'aria-label': `Flytt ${ex.name} opp`, 'aria-disabled': String(first), onclick: () => move(-1) }, icon('up')),
@@ -261,6 +261,29 @@ export function editPage(root, workoutId) {
     location.replace(`#rediger-${id}`);
   };
 
+  /** Rekkefølgen øktene står i når hun velger økt. */
+  const sortWorkouts = () => {
+    const list = h('ul', { class: 'ed-sort' });
+    const draw = () => {
+      const workouts = getWorkouts();
+      list.replaceChildren(...workouts.map((w, i) => {
+        const button = (dir, name, label) => h('button', {
+          type: 'button', class: 'icon-btn', 'data-dir': dir, 'aria-label': `Flytt ${w.name} ${label}`, 'aria-disabled': String(!workouts[i + dir]),
+          onclick: () => {
+            if (!workouts[i + dir]) return;
+            workouts.splice(i + dir, 0, ...workouts.splice(i, 1));
+            setWorkouts(workouts);
+            draw();
+            list.children[i + dir].querySelector(`[data-dir="${dir}"]`).focus({ preventScroll: true });
+          },
+        }, icon(name));
+        return h('li', {}, h('span', { class: 'ed-name' }, w.name), button(-1, 'up', 'opp'), button(1, 'down', 'ned'));
+      }));
+    };
+    draw();
+    sheet({ title: 'Rekkefølgen på øktene', body: list, actions: [{ label: 'Ferdig', kind: 'primary' }] });
+  };
+
   const remove = async () => {
     const { name } = getWorkout(workout.id);
     const ok = await sheet({
@@ -302,6 +325,7 @@ export function editPage(root, workoutId) {
       h('div', { class: 'ed-more', hidden: !workout.id },
         reset,
         h('button', { type: 'button', class: 'ed-quiet', onclick: copy }, 'Lag en kopi av økta'),
+        getWorkouts().length > 1 && h('button', { type: 'button', class: 'ed-quiet', onclick: sortWorkouts }, 'Rekkefølgen på øktene'),
         h('button', { type: 'button', class: 'ed-quiet is-danger', onclick: remove }, 'Slett økta')),
       gone.length ? h('div', { class: 'ed-more' }, gone.map((w) => h('button', {
         type: 'button', class: 'ed-quiet', onclick: () => { setWorkouts([...getWorkouts(), w]); leave(); },

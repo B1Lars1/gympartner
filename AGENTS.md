@@ -67,6 +67,9 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - Hun trykker «Ny økt» og velger fra en liste. Økt 1–3 er ikke faner, og hun velger fritt: **ingen ukedager på øktene og ingen ukeplan for intervallene.**
 - Øktene kan endres, lages og kopieres. Endringer i en påbegynt økt gjelder bare den, men etterpå får hun spørsmål om å beholde dem.
 - Hver øvelse i en påbegynt økt har et kryss. Den tas ut med en gang og kan angres, men er det gjort sett på den, spør appen først.
+- Oppvarming og nedtrapping har «Endre» rett i økta, med forslag og fritekst. Det gjelder den økta, og etterpå får hun spørsmål om å ha det sånn neste gang.
+- Rekkefølgen på øktene endres nederst på redigeringssiden. Den lå på «Ny økt», men oppdragsgiveren syntes den var malplassert der.
+- Skulderpress med manualer og bicepscurl føres som «kg per hånd» (`perHand` i `data/exercises.js`). «Løftet til sammen» teller da begge hendene.
 - Økt 3 **er** intervallene. Det finnes ingen egen fane for dem. Den frivillige styrken på slutten hører til alle programmene.
 - Økt 1 har ingen intervaller. Utfall telles «per bein». Tricepspress i kabel er 3 × 10.
 - «Sirkel» i økt 2: vekten føres én gang per øvelse, og rundene hukes av.
@@ -91,6 +94,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 - Hun velger lyst, mørkt eller «som telefonen» med knappen øverst på forsiden. Skriv mørke stiler med `[data-theme="dark"]`, aldri med `prefers-color-scheme`. Bare `js/theme.js` leser hva telefonen er satt til.
 - Flaskegrønn handling i lyst, champagne i mørkt. Gull er krydder: én markering per skjerm. Fargene ligger som variabler i `css/base.css`.
 - Luft og tynne linjer i stedet for bokser. Ingen skygger, piller, gradienter eller emoji. Én fylt knapp per visning.
+- **Aldri en tom rute.** To streker med luft mellom ser ut som en tom rute, og oppdragsgiveren har reagert på det. Skjules en knapp eller en rad, må strekene og plassen dens også bort.
 - Trykkflater på minst 48 px (kryssene er 44 × 52), skjermer fra 320 til 430 px uten sideveis rulling, VoiceOver-navn og redusert bevegelse. Lyst og mørkt er like viktige.
 - Kort, naturlig bokmål med a-former: økta, uka. Ingen ord i store bokstaver.
 
@@ -103,6 +107,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
   - Innhold som flytter seg under fingeren, gjør at et dobbelttrykk treffer noe annet. Sett av plassen på forhånd, og se bort fra trykk rett etter et skifte.
   - Et dobbelttrykk på knappen som lukker et ark, kan treffe siden under. Derfor ser `js/ui.js` bort fra trykk på samme sted i 500 ms etter at et ark er lukket.
   - Noe som reagerer i det fingeren berører det, slår også til når hun bare ruller siden. Bruk trykk eller tydelig drag sidelengs, og prøv rulling med fingeren på elementet.
+  - Et påbegynt utkast har et grunnlag (`base`) fra versjonen det ble laget i. Endres `shapeOf` i `store.js`, må det gamle formatet fortsatt kjennes igjen.
   - Testdataene har mange uker med økter, men hun har få. Prøv også med bare noen dager, og helt tomt.
   - `replaceChildren` skriver ut `false` som tekst. Det gjør ikke `h()` i `js/ui.js`.
   - Siden bak et ark skal stå stille. Det sørger `holdPage` i `js/ui.js` for, så nye rulleområder i ark må prøves med drag.

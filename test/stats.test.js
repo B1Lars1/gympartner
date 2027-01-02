@@ -165,3 +165,9 @@ test('løpetur: tid, tempo, fart og summer', async () => {
   assert.equal(stats.sessionSummary(runs[0]), '6 km · 30:00 · 5:00 per km');
   assert.deepEqual(stats.countKinds(runs).map((k) => k.id), ['okt1', 'run']);
 });
+
+test('kg per hånd teller begge hendene i det hun har løftet til sammen', () => {
+  const one = { startedAt: '2026-12-29T17:00:00.000Z', workoutId: 'okt2', entries: [{ exerciseId: 'bicepscurl', sets: [{ kg: 8, reps: 10, done: true }] }] };
+  assert.equal(stats.sessionTotals(one).kg, 160);
+  assert.ok(['bicepscurl', 'skulderpress'].every((id) => store.getExercise(id).perHand));
+});

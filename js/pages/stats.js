@@ -4,7 +4,7 @@ import {
   checkBackup, exportData, getExercise, getSessions, getSettings, getWorkout, getWorkouts, importData, isLogged, mondayOf, setSettings,
 } from '../store.js';
 import { GROUPS, LIBRARY } from '../data/exercises.js';
-import { cameFrom, h, icon, sheet, toast, num, clock, dateShort, duration, setText, upper } from '../ui.js';
+import { cameFrom, h, icon, sheet, toast, num, clock, dateShort, duration, setText, timesLifted, upper } from '../ui.js';
 import { pace, runText, speed, speedText } from '../pace.js';
 import { PER_WEEK, addDays, weekNumber, weekView } from '../week.js';
 
@@ -52,7 +52,7 @@ export function countKinds(sessions) {
   return inOrder(counts.keys()).map((id) => ({ id, name: workoutName(id, sessions), count: counts.get(id) }));
 }
 
-const volume = (exerciseId, sets) => sets.reduce((sum, s) => sum + (s.kg ?? 0) * (s.reps ?? 0), 0) * (getExercise(exerciseId).each ? 2 : 1);
+const volume = (exerciseId, sets) => sets.reduce((sum, s) => sum + (s.kg ?? 0) * (s.reps ?? 0), 0) * timesLifted(getExercise(exerciseId));
 
 /** Øvelsene hun har ført tall på, også egne og slettede, etter muskelgruppe. */
 export function loggedExercises(sessions) {
@@ -166,7 +166,10 @@ const MEASURES = {
   km: { label: 'Distanse', unit: 'km' },
 };
 const withUnit = (value, measure) => `${num(value)} ${MEASURES[measure].unit}`;
-const perEach = (exercise, measure) => (exercise.each && (measure === 'reps' || measure === 'sec') ? ` per ${exercise.each}` : '');
+const perEach = (exercise, measure) => {
+  if (measure === 'kg') return exercise.perHand ? ' per hånd' : '';
+  return exercise.each && (measure === 'reps' || measure === 'sec') ? ` per ${exercise.each}` : '';
+};
 
 export function changeText(points, measure) {
   const diff = difference(points);

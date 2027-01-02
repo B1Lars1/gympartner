@@ -94,10 +94,17 @@
 .wo-field input::placeholder { color: var(--ink-3); opacity: 1; }
 .wo-field.is-optional input::placeholder { font-size: 1rem; letter-spacing: 0; }
 .wo-field.is-optional input:placeholder-shown:not(:focus) + span { display: none; }
+.wo-field.is-wide { flex-grow: 1.35; }
 @media (max-width: 340px) {
   .wo-field { padding-inline: 8px; }
-  .wo-field.is-wide { flex-grow: 1.35; }
   .wo-field input { font-size: 1.25rem; }
+}
+/* Ved siden av settnummer og hake er det trangt, så der står «kg» og «per hånd» på hver sin linje. */
+.wo-n ~ .is-hand { align-items: center; }
+.wo-n ~ .is-hand span { width: min-content; font-size: .8125rem; line-height: 1.2; }
+@media (max-width: 340px) {
+  .wo-n ~ .is-hand { flex-grow: 1.45; gap: 4px; }
+  .wo-n ~ .is-hand span { font-size: .75rem; }
 }
 
 .wo-check, .wo-remove { flex: none; display: grid; place-items: center end; width: 52px; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-2); }
@@ -181,6 +188,11 @@
 .wo-times :is(a, button) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 0; border: 0; background: none; color: var(--ink); text-align: start; text-decoration: none; }
 .wo-times-name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .wo-times svg { width: 16px; height: 16px; color: var(--ink-3); }
+
+.wo-edit { position: relative; margin-inline-start: 10px; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 500; }
+.wo-edit::after { content: ""; position: absolute; inset: -14px -12px; } /* trykkflate på minst 48 px */
+.wo-meta > span:empty + .wo-edit { margin-inline-start: 0; }
+.wo-activity { margin-top: 16px; color: var(--ink); }
 
 /* ---------- Avslutning og oppsummering ---------- */
 

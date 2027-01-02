@@ -8,8 +8,8 @@
 //            Samme øvelse finnes høyst én gang i en økt.
 //   date («2026-12-30») finnes når hun fører en økt i ettertid. Da ligger utkastet under nøkkelen «okt1@2026-12-30»,
 //   så det ikke blandes med økta hun holder på med i dag. Ellers er nøkkelen bare workoutId.
-// Session (fullført): { id, workoutId, name, title, startedAt, endedAt, note, entries: [{ exerciseId, sets, timerName? }], timer? }
-//   timerName er intervallprogrammet hun kjørte. timer { id, name, sec } finnes når workoutId er 'interval' (kjørt alene).
+// Session (fullført): { id, workoutId, name, title, startedAt, endedAt, note, entries: [{ exerciseId, sets, timerName?, detail? }], timer? }
+//   timerName er intervallprogrammet hun kjørte, og detail er hva hun gjorde som oppvarming eller tøying. timer { id, name, sec } finnes når workoutId er 'interval' (kjørt alene).
 //   run { km, sec } finnes når workoutId er 'run': løpetur ute, uten entries.
 
 import { LIBRARY } from './data/exercises.js';
@@ -229,15 +229,18 @@ export function workoutFrom(draft) {
   return tidy({ id, name, title, footnote, parts: draft.parts.map((p, i) => ({ ...p, items: items(i) })) });
 }
 
-const shapeOf = (w) => JSON.stringify(tidy(w).parts.map((p) => [p.title, p.items.map((x) => [x.exerciseId, x.sets, x.timerId])]));
+const shapeOf = (w, fields = ['exerciseId', 'sets', 'timerId', 'detail']) =>
+  JSON.stringify(tidy(w).parts.map((p) => [p.title, p.items.map((x) => fields.map((f) => x[f]))]));
+/** Utkast fra før teksten på oppvarmingen kunne endres i økta, har et grunnlag uten den. */
+const isBase = (base, w) => !base || base === shapeOf(w) || base === shapeOf(w, ['exerciseId', 'sets', 'timerId']);
 
 /**
- * Har hun lagt til, fjernet, byttet eller flyttet øvelser eller sett i forhold til malen?
+ * Har hun lagt til, fjernet, byttet eller flyttet øvelser eller sett, eller endret oppvarmingen, i forhold til malen?
  * Nei hvis hun har endret selve malen siden hun begynte: da ville utkastet ha overskrevet de endringene.
  */
 export function differsFromWorkout(draft) {
   const workout = getWorkout(draft.workoutId);
-  return Boolean(workout) && (draft.base ?? shapeOf(workout)) === shapeOf(workout) && shapeOf(workoutFrom(draft)) !== shapeOf(workout);
+  return Boolean(workout) && isBase(draft.base, workout) && shapeOf(workoutFrom(draft)) !== shapeOf(workout);
 }
 
 /** Uten undefined-felter. */
@@ -322,6 +325,14 @@ export function readKey(key) {
 }
 
 const earlier = (before) => (before ? state.sessions.filter((s) => s.startedAt < before) : state.sessions);
+
+/** Forslag til oppvarming og tøying: det hun har i økta fra før, det hun har gjort sist, og noen vanlige. */
+export function ideasFor(exerciseId, workoutId) {
+  const inPlan = getWorkout(workoutId)?.parts.flatMap((p) => p.items).filter((x) => x.exerciseId === exerciseId) ?? [];
+  const before = getSessions().flatMap((s) => s.entries).filter((e) => e.exerciseId === exerciseId);
+  const own = [...new Set([...inPlan, ...before].map((x) => x.detail).filter(Boolean))].slice(0, 3);
+  return [...new Set([...own, ...getExercise(exerciseId).ideas ?? []])];
+}
 
 /** Forrige registrering av øvelsen, eventuelt før et tidspunkt. Helst fra samme økt, ellers fra en annen økt med samme øvelse. */
 export const lastEntry = (exerciseId, workoutId, before) => clone(lastIn(earlier(before), exerciseId, workoutId));
@@ -472,7 +483,9 @@ export function markDraftDone(workoutId, id, marks) {
 export function finishDraft(key) {
   const draft = getDraft(key);
   const entries = draft.entries
-    .map(({ exerciseId, sets, timerName }) => tidy({ exerciseId, sets: sets.filter((s) => s.done), timerName }))
+    .map(({ exerciseId, sets, timerName, detail }) => tidy({
+      exerciseId, sets: sets.filter((s) => s.done), timerName, detail: getExercise(exerciseId).type === 'check' ? detail : undefined,
+    }))
     .filter((e) => e.sets.length);
   const now = new Date();
   const today = new Date(draft.startedAt).toDateString() === now.toDateString();
