@@ -326,6 +326,13 @@ test('stemmen sier det signalene ellers forteller, og ingenting mens økta står
   pass(8000);
   assert.deepEqual(said.map(([, text]) => text), ['1', 'Hardt', '3', '2', '1', 'Ferdig. Godt jobbet']);
   run.clear();
+  said.length = 0;
+  run.start(make({ warmup: 20, cycles: [{ sets: 1, high: 20, low: 0 }] }), { sound: 'mix', via: 'voice' });
+  pass(1000);
+  run.next();
+  pass(1000);
+  assert.deepEqual(said.map(([, text]) => text), ['Da starter vi', 'Hardt'], 'navnet på det hun hoppet til');
+  run.clear();
   delete globalThis.speechSynthesis;
 });
 

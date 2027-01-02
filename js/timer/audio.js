@@ -327,11 +327,11 @@ class VoicePlayer extends ClockPlayer {
     speechSynthesis.speak(this.words);
   }
 
-  #next() {
+  #next(slack = 0) {
     clearTimeout(this.#timer);
     if (!this.playing) return;
     const now = this.time();
-    const cue = this.cues.find((c) => c.at > now);
+    const cue = this.cues.find((c) => c.at > now - slack);
     if (!cue) return;
     this.#timer = setTimeout(() => {
       if (this.time() - cue.at < .5) this.#say(cue.say); // ikke det som skulle vært sagt mens skjermen var låst
@@ -358,7 +358,7 @@ class VoicePlayer extends ClockPlayer {
   seek(t) {
     super.seek(t);
     this.#hush();
-    this.#next();
+    this.#next(.1); // hopper hun til en ny del, skal hun høre hva den heter
   }
 
   /** Lar stemmen snakke ferdig. */

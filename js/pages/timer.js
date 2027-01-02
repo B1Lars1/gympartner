@@ -238,16 +238,22 @@ async function soundHelp() {
     body.closest('dialog').close();
     toast(message);
   };
-  const button = (label, kind, onclick) => h('button', { type: 'button', class: `btn btn-block ${kind}`, onclick }, label);
+  // Knappene skifter når hun trykker. Det andre trykket i et dobbelttrykk skal ikke svare for henne.
+  let changedAt = 0;
+  const button = (label, kind, onclick) => h('button', { type: 'button', class: `btn btn-block ${kind}`, onclick: () => {
+    if (performance.now() - changedAt < 450) return;
+    changedAt = performance.now();
+    onclick();
+  } }, label);
 
   const attempt = (i) => {
     const play = button('Spill signalene', 'btn-primary', () => {
       if (stop) { hush(); return; }
-      answer.hidden = false;
+      answer.classList.add('is-ready');
       stop = playDemo('mix', { via: list[i], onfail() {}, onend: () => { stop = null; play.textContent = 'Spill igjen'; } });
       play.textContent = 'Stopp';
     });
-    const answer = h('div', { class: 'sound-answer', hidden: true },
+    const answer = h('div', { class: 'sound-answer' },
       h('p', { class: 'sound-question' }, 'Fortsatte musikken, og hørte du signalene?'),
       button('Ja, bruk denne', 'btn-outline', () => save({ sound: 'mix', via: list[i] }, 'Lyden er stilt inn')),
       button('Nei', 'btn-outline', () => { hush(); if (list[i + 1]) attempt(i + 1); else giveUp(); }));
