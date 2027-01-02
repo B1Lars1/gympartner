@@ -213,7 +213,7 @@
 .wo-better-row span { display: block; }
 .wo-better-row span:first-child { color: var(--ink); font-weight: 500; }
 
-.wo-offer { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.wo-offer { overflow-wrap: anywhere; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 .wo-offer h3 { margin-bottom: 4px; color: var(--ink); font-size: 1.1875rem; }
 .wo-offer .label { margin-top: 10px; }
 .wo-offer .btn { margin-top: 14px; }
