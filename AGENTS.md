@@ -81,7 +81,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 - «Med musikk» skal aldri be om `audioSession` av typen `playback`. Da stopper musikken. «Uten musikk» bruker `playback` med vilje.
 - En nettside kan ikke lese lydløsbryteren, dempe musikk fra andre apper eller spille oppå dem med låst skjerm. Det siste krever en App Store-app.
 - **Bekreftet på telefonen hennes:** signalene høres mens Spotify spiller, så lenge lydløs er av. Det som virker, er Web Audio med `audioSession` satt på nytt til `ambient` rundt hver avspilling (`askToMix` i `js/timer/audio.js`). Ikke endre det uten god grunn, og få det i så fall bekreftet på telefonen på nytt.
-- Prøvd og forkastet: å gå tilbake til `auto` etter avspilling, og å sette `ambient` bare én gang. Begge lot Spotify stoppe. En veiviser med lydspor og talestemme som andre veier ble laget og fjernet igjen, og ligger i commit `90bb5dd` hvis lyden svikter på en ny iOS.
+- Prøvd og forkastet: å gå tilbake til `auto` etter avspilling, og å sette `ambient` bare én gang. Med den første stoppet Spotify, og etter den andre meldte hun at lyden fortsatt ikke virket. En veiviser med lydspor og talestemme som andre veier ble laget og fjernet igjen, og ligger i commit `90bb5dd` hvis lyden svikter på en ny iOS.
 
 ## Design
 
