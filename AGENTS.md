@@ -80,7 +80,8 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 
 - «Med musikk» skal aldri be om `audioSession` av typen `playback`. Da stopper musikken. «Uten musikk» bruker `playback` med vilje.
 - En nettside kan ikke lese lydløsbryteren, dempe musikk fra andre apper eller spille oppå dem med låst skjerm. Det siste krever en App Store-app.
-- Spotify stoppet på «Test lyd» selv etter to rettinger av `audioSession`. Årsaken er ikke bekreftet. Derfor prøver veiviseren «Stopper musikken?» fire veier (`via` i `js/timer/audio.js`) og husker den hun svarer ja på. Ikke gjett en ny retting uten å vite hva hun svarte der.
+- **Bekreftet på telefonen hennes med versjon v5:** signalene høres mens Spotify spiller, så lenge lydløs er av. Ikke endre hvordan lyden spilles uten en god grunn, og få det i så fall bekreftet på telefonen på nytt.
+- To tidligere rettinger av `audioSession` holdt ikke. Derfor har appen veiviseren «Stopper musikken?», som prøver fire veier (`via` i `js/timer/audio.js`) og husker den hun svarer ja på. Vi vet ikke hvilken vei hun bruker, så alle fire må bestå. Uten eget valg brukes `ambient`.
 
 ## Design
 
@@ -103,4 +104,4 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 
 ## Åpent nå
 
-- **Lyden:** venter på hvilket forsøk i veiviseren som virket, iOS-versjonen hennes, og om feilen er at musikken stopper eller at signalene ikke høres. Virker ett av dem, gjør det til standard. Virker ingen, er neste valg «Uten musikk» eller en App Store-app.
+Ingen kjente feil. Det er nyttig å få vite hvilket forsøk i lydveiviseren som virket, og hvilken iOS-versjon hun har, men ingenting venter på det.
