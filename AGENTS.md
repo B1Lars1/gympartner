@@ -102,6 +102,8 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 - Feller:
   - Innhold som flytter seg under fingeren, gjør at et dobbelttrykk treffer noe annet. Sett av plassen på forhånd, og se bort fra trykk rett etter et skifte.
   - Et dobbelttrykk på knappen som lukker et ark, kan treffe siden under. Derfor ser `js/ui.js` bort fra trykk i 500 ms etter at et ark er lukket. Skript må vente like lenge.
+  - Noe som reagerer i det fingeren berører det, slår også til når hun bare ruller siden. Bruk trykk eller tydelig drag sidelengs, og prøv rulling med fingeren på elementet.
+  - Testdataene har mange uker med økter, men hun har få. Prøv også med bare noen dager, og helt tomt.
   - `replaceChildren` skriver ut `false` som tekst. Det gjør ikke `h()` i `js/ui.js`.
   - Siden bak et ark skal stå stille. Det sørger `holdPage` i `js/ui.js` for, så nye rulleområder i ark må prøves med drag.
   - Tekst som viser antall eller tid, må regnes ut på nytt når noe endres, ikke bare når siden tegnes.

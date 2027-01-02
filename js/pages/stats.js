@@ -213,8 +213,18 @@ function chart(observer, { height, count, xOf, draw, summary, onselect }) {
     for (let i = 1; i < count; i++) if (dist(i) < dist(nearest)) nearest = i;
     select(nearest);
   };
-  box.addEventListener('pointerdown', pick);
-  box.addEventListener('pointermove', (e) => { if (e.buttons) pick(e); });
+  // Velger ved trykk, eller når hun drar sidelengs. Ruller hun siden med fingeren på grafen, skal ingenting skje.
+  let start;
+  let dragging = false;
+  box.addEventListener('pointerdown', (e) => { start = e; dragging = false; });
+  box.addEventListener('pointermove', (e) => {
+    if (!e.buttons || !start) return;
+    const [dx, dy] = [Math.abs(e.clientX - start.clientX), Math.abs(e.clientY - start.clientY)];
+    dragging ||= dx > 8 && dx > dy;
+    if (dragging) pick(e);
+  });
+  box.addEventListener('pointercancel', () => { start = undefined; });
+  box.addEventListener('click', pick);
   box.addEventListener('keydown', (e) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (!step) return;
