@@ -19,8 +19,8 @@ import { isoDay, noon } from './ui.js';
 
 const KEY = 'gympartner.v1'; // nøkkelen er uendret selv om formatet er nyere
 const RESCUE_KEY = 'gympartner.berget';
-const VERSION = 4;
-const VERSIONS = [1, 2, 3, VERSION]; // dem vi kan lese
+const VERSION = 5;
+const VERSIONS = [1, 2, 3, 4, VERSION]; // dem vi kan lese
 const listeners = new Set();
 const empty = () => ({
   version: VERSION,
@@ -57,6 +57,7 @@ function normalize(raw) {
   if (data.version === 1) data = fromV1(data);
   if (data.version === 2) data = fromV2(data);
   if (data.version === 3) data = fromV3(data);
+  if (data.version === 4) data = fromV4(data);
   return { ...base, ...data, settings: { ...base.settings, ...data.settings } };
 }
 
@@ -121,7 +122,7 @@ function fromV2(raw) {
 
 /** Versjon 3 hadde en ukedag på øktene og en ukeplan for intervallene. */
 function fromV3(raw) {
-  const data = clone({ ...raw, version: VERSION });
+  const data = clone({ ...raw, version: 4 });
   const tips = { // ordene som viste til mandagen, i planen appen kom med
     'Som mandag. Bruk gjerne litt lettere vekt hvis beina er slitne': 'Bruk gjerne litt lettere vekt hvis beina er slitne',
     'Med stang og vekter, som mandag': 'Med stang og vekter',
@@ -136,6 +137,15 @@ function fromV3(raw) {
     tidy(d.entries);
   }
   delete data.settings?.planStart;
+  return data;
+}
+
+/** Versjon 4 manglet «Supersett» under Sirkel i økt 2. */
+function fromV4(raw) {
+  const data = clone({ ...raw, version: VERSION });
+  const parts = [...(data.workouts ?? []).filter((w) => w.id === 'okt2'), ...Object.values(data.drafts ?? {}).filter((d) => d.workoutId === 'okt2')]
+    .flatMap((x) => x.parts ?? []);
+  for (const part of parts) if (part.rounds && part.title === 'Sirkel') part.subtitle ??= 'Supersett';
   return data;
 }
 

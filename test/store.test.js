@@ -257,7 +257,7 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
   assert.deepEqual(s.getTimers().map((t) => t.name), ['Mandag 8'], 'bare den hun har endret selv');
   assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
   s.setSettings({});
-  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 4);
+  assert.equal(JSON.parse(mem.get('gympartner.v1')).version, 5);
 });
 
 test('data fra versjon 2: nye standarder kommer inn, men det hun har endret selv, blir stående', async () => {
@@ -440,4 +440,21 @@ test('annen oppvarming gjelder økta, og malen bare hvis hun vil ha det sånn ne
   s.saveWorkout(s.workoutFrom(draft));
   assert.equal(s.buildDraft('okt1').entries[0].detail, '10 min på romaskin');
   assert.ok(s.ideasFor('oppvarming', 'okt1').includes(plan)); // den opprinnelige er fortsatt ett trykk unna
+});
+
+test('versjon 4: «Supersett» kommer inn under Sirkel i økt 2, også i hennes egen versjon og i utkast', async () => {
+  const before = JSON.parse(store.exportData());
+  const parts = [{ title: 'Sirkel', note: 'Min pause', rounds: true }, { title: 'Min sirkel', rounds: true }, { title: 'Sirkel' }];
+  const workout = (id) => ({ id, name: id, title: 'Min', parts: parts.map((p) => ({ ...p, items: [] })) });
+  const draft = { id: 'd', workoutId: 'okt2', name: 'Økt 2', title: 'Min', startedAt: '2027-01-03T10:00:00.000Z', note: '', parts, entries: [{ exerciseId: 'kneboy', part: 0, sets: [{ kg: 40, reps: 8, sec: null, done: true }] }] };
+  mem.set('gympartner.v1', JSON.stringify({ ...before, version: 4, workouts: [workout('okt2'), workout('egen')], drafts: { 'okt2@2026-12-30': draft } }));
+  const s = await import('../js/store.js?v4');
+  const subtitles = (x) => x.parts.map((p) => p.subtitle);
+  assert.deepEqual(subtitles(s.getWorkout('okt2')), ['Supersett', undefined, undefined]);
+  assert.equal(s.getWorkout('okt2').parts[0].note, 'Min pause');
+  assert.deepEqual(subtitles(s.getWorkout('egen')), [undefined, undefined, undefined]);
+  const moved = s.getDraft('okt2@2026-12-30');
+  assert.deepEqual(subtitles(moved), ['Supersett', undefined, undefined]);
+  assert.deepEqual(moved.entries, draft.entries);
+  assert.equal(s.getSessions().length, before.sessions.length);
 });

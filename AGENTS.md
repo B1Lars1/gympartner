@@ -72,7 +72,7 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - Øvelser med en manual i hver hånd føres som «kg per hånd» (`perHand` i `data/exercises.js`). Øvelser med én manual føres bare som «kg». «Løftet til sammen» teller da begge hendene.
 - Økt 3 **er** intervallene. Det finnes ingen egen fane for dem. Den frivillige styrken på slutten hører til alle programmene.
 - Økt 1 har ingen intervaller. Utfall telles «per bein». Tricepspress i kabel er 3 × 10.
-- «Sirkel» i økt 2: vekten føres én gang per øvelse, og rundene hukes av.
+- «Sirkel» i økt 2: vekten føres én gang per øvelse, og rundene hukes av. Under overskriften står «Supersett», og under der pausen mellom rundene.
 - Mageøkta har 20 sek pause mellom øvelsene og 4 min mellom rundene. Hun kan endre begge, og tiden på startknappen følger det som gjenstår. Dette er hun godt fornøyd med.
 - Målet er tre økter per uke, mandag til søndag. Den tredje gir konfetti. Kalenderuker i statistikken skal være der.
 - Hun kan føre økter i ettertid: bla uke for uke på forsiden og trykke på en dag, eller «Tidligere økt» nederst på «Ny økt». Et slikt utkast har egen nøkkel (`okt1@2026-12-30`), så det ikke blandes med økta hun holder på med i dag. Der er det ingen timere, og tallene hentes fra før den dagen.

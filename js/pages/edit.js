@@ -175,6 +175,7 @@ export function editPage(root, workoutId) {
     };
     const about = facts(
       part.rounds && !/sirkel/i.test(part.title) && 'Sirkel',
+      part.subtitle,
       part.bonus && 'Frivillig',
       part.timerId && `Timer: ${getTimer(part.timerId)?.name ?? 'slettet'}`,
       part.note,
@@ -205,6 +206,7 @@ export function editPage(root, workoutId) {
       title: `Oppsett for ${title}`,
       body: h('div', { class: 'ed-sheet' },
         textField('Navn', title, 'Navn på delen', (v) => { part.title = v || title; save(); }),
+        textField('Undertittel', part.subtitle ?? '', 'F.eks. supersett', (v) => { if (v) part.subtitle = v; else delete part.subtitle; save(); }),
         h('div', {},
           toggles([['Én om gangen', false], ['Sirkel', true]], Boolean(part.rounds), (on) => {
             if (on) { part.rounds = true; setRounds(part, roundsOf(part)); } else delete part.rounds;

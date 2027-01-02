@@ -717,6 +717,7 @@ const timerButton = (href, label, timer) => h('a', { class: 'btn btn-block wo-ou
 const partSection = ({ part }, ...children) => h('section', { class: 'section' },
   h('div', { class: 'section-head' },
     part.title && h('h2', {}, part.title),
+    part.subtitle && h('p', {}, part.subtitle),
     part.note && h('p', {}, part.bonus ? `Frivillig. ${part.note}` : part.note)),
   children);
 
@@ -816,6 +817,7 @@ function planPart(ctx) {
 
   const el = h('section', { class: 'section' },
     h('div', { class: 'section-head' }, h('h2', {}, part.title)),
+    part.subtitle && h('p', { class: 'muted' }, part.subtitle),
     part.note && h('p', { class: 'muted' }, part.note),
     others.list && h('div', { class: 'wo-others' }, others.list),
     content,
