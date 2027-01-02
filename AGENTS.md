@@ -77,6 +77,7 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - Målet er tre økter per uke, mandag til søndag. Den tredje gir konfetti. Kalenderuker i statistikken skal være der.
 - Hun kan føre økter i ettertid: bla uke for uke på forsiden og trykke på en dag, eller «Tidligere økt» nederst på «Ny økt». Et slikt utkast har egen nøkkel (`okt1@2026-12-30`), så det ikke blandes med økta hun holder på med i dag. Der er det ingen timere, og tallene hentes fra før den dagen.
 - «Løpetur ute» er distanse og tid. Tempo og fart regnes ut (`js/pace.js`) og lagres ikke. En løpetur teller som en økt i ukemålet. Halvferdige løpeturer ligger i `runs`, én per dag, og vises på forsiden. Er farten urimelig, spør appen før den lagrer.
+- Henting av løpeturer fra Garmin-klokke er vurdert og lagt på vent (januar 2027). En nettside på iPhone når verken klokka eller Apple Helse. Garmins tilgang er for bedrifter, og Strava krever abonnement og en server for den hemmelige nøkkelen. Mest lovende, men ikke prøvd: Garmin Connect → Apple Helse → en snarvei som kopierer distanse og tid → «Lim inn» på løpetursiden. Prøv snarveien på telefonen før noe bygges.
 - «Med musikk» er standard, for hun må kunne høre på musikk mens hun løper. Lydene er godkjent: dype signaler, og ringeklokke ved lange pauser og nedtrapping.
 
 ## Lyd på iPhone
