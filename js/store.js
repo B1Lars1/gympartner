@@ -6,12 +6,16 @@
 //            part er indeksen i parts, reps og sec er planen [fra, til], kg er null ved egenvekt.
 //            Et utkast er selvstendig: endrer hun det, endres ikke øktmalen, og omvendt.
 //            Samme øvelse finnes høyst én gang i en økt.
+//   date («2026-12-30») finnes når hun fører en økt i ettertid. Da ligger utkastet under nøkkelen «okt1@2026-12-30»,
+//   så det ikke blandes med økta hun holder på med i dag. Ellers er nøkkelen bare workoutId.
 // Session (fullført): { id, workoutId, name, title, startedAt, endedAt, note, entries: [{ exerciseId, sets, timerName? }], timer? }
 //   timerName er intervallprogrammet hun kjørte. timer { id, name, sec } finnes når workoutId er 'interval' (kjørt alene).
+//   run { km, sec } finnes når workoutId er 'run': løpetur ute, uten entries.
 
 import { LIBRARY } from './data/exercises.js';
 import { PRESETS } from './data/presets.js';
 import { FREE_WORKOUT, WORKOUTS } from './data/program.js';
+import { isoDay, noon } from './ui.js';
 
 const KEY = 'gympartner.v1'; // nøkkelen er uendret selv om formatet er nyere
 const RESCUE_KEY = 'gympartner.berget';
@@ -22,6 +26,7 @@ const empty = () => ({
   version: VERSION,
   sessions: [],
   drafts: {},
+  run: null, // løpeturen hun holder på å skrive inn: { typed, date, km, h, m, s, note }, alt som tekst
   workouts: null, // null = WORKOUTS uendret
   exercises: [], // øvelser hun har laget selv
   timers: null, // null = PRESETS uendret
@@ -271,10 +276,45 @@ export function addIntervalSession({ timerId, name, sec, startedAt }) {
   return clone(session);
 }
 
+/** Løpetur ute: { km, sec }. date er dagen hun løp. */
+export function addRun({ km, sec, date, note }) {
+  const startedAt = (date === isoDay(Date.now()) ? new Date() : noon(date)).toISOString();
+  const session = { id: uid(), workoutId: 'run', name: 'Løpetur', title: '', startedAt, endedAt: startedAt, note, entries: [], run: { km, sec } };
+  state.sessions.push(session);
+  state.run = null;
+  commit();
+  return clone(session);
+}
+
+export const getRunDraft = () => clone(state.run);
+export function setRunDraft(run) {
+  state.run = clone(run);
+  return commit();
+}
+
+/** Flytter økta til en annen dag, med samme klokkeslett og varighet. */
+export function moveSession(session, date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const start = new Date(session.startedAt);
+  const length = new Date(session.endedAt) - start;
+  start.setFullYear(y, m - 1, d);
+  session.startedAt = start.toISOString();
+  session.endedAt = new Date(start.getTime() + length).toISOString();
+}
+
 // ---------- Forhåndsutfylling og utkast ----------
 
-/** Forrige registrering av øvelsen. Helst fra samme økt, ellers fra en annen økt med samme øvelse. */
-export const lastEntry = (exerciseId, workoutId) => clone(lastIn(state.sessions, exerciseId, workoutId));
+/** Nøkkelen til et utkast, se øverst. */
+export const draftKey = ({ workoutId, date }) => (date ? `${workoutId}@${date}` : workoutId);
+export function readKey(key) {
+  const [workoutId, date] = key.split('@');
+  return { workoutId, date };
+}
+
+const earlier = (before) => (before ? state.sessions.filter((s) => s.startedAt < before) : state.sessions);
+
+/** Forrige registrering av øvelsen, eventuelt før et tidspunkt. Helst fra samme økt, ellers fra en annen økt med samme øvelse. */
+export const lastEntry = (exerciseId, workoutId, before) => clone(lastIn(earlier(before), exerciseId, workoutId));
 
 function lastIn(sessions, exerciseId, workoutId) {
   let fallback = null;
@@ -288,14 +328,18 @@ function lastIn(sessions, exerciseId, workoutId) {
   return fallback;
 }
 
-// Id-en neste utkast får, per økt. Slik kan timeren vise til et utkast som ikke er lagret ennå.
+// Id-en neste utkast får, per nøkkel. Slik kan timeren vise til et utkast som ikke er lagret ennå.
 const nextId = {};
 
 /** Id-en til utkastet hun holder på med, eller til det neste hvis hun ikke har begynt. */
-export const draftId = (workoutId) => state.drafts[workoutId]?.id ?? (nextId[workoutId] ??= uid());
+export const draftId = (key) => state.drafts[key]?.id ?? (nextId[key] ??= uid());
 
-/** Nytt utkast fra malen, forhåndsutfylt med det hun hadde sist. Lagres ikke før saveDraft. */
-export const buildDraft = (workoutId) => draftOf(getWorkout(workoutId), state.sessions, (nextId[workoutId] ??= uid()));
+/** Nytt utkast fra malen, forhåndsutfylt med det hun hadde sist (før dagen det gjelder). Lagres ikke før saveDraft. */
+export function buildDraft(key) {
+  const { workoutId, date } = readKey(key);
+  const startedAt = date && noon(date).toISOString();
+  return { ...draftOf(getWorkout(workoutId), earlier(startedAt), (nextId[key] ??= uid())), ...(date && { date, startedAt }) };
+}
 
 function draftOf({ id: workoutId, parts, ...workout }, sessions, id) {
   const entries = parts.flatMap(({ items }, part) => items.map((item) => entryOf(item, part, sessions, workoutId)));
@@ -306,7 +350,7 @@ function draftOf({ id: workoutId, parts, ...workout }, sessions, id) {
 }
 
 /** Forhåndsutfylt øvelse til et utkast, for når hun legger til eller bytter øvelse underveis. */
-export const buildEntry = (item, part, workoutId) => tidy(entryOf(item, part, state.sessions, workoutId));
+export const buildEntry = (item, part, workoutId, before) => tidy(entryOf(item, part, earlier(before), workoutId));
 
 function entryOf(item, part, sessions, workoutId) {
   const { sets: count, ...plan } = item;
@@ -357,33 +401,34 @@ export function evenRounds(draft) {
   return draft;
 }
 
-export const getDraft = (workoutId) => clone(state.drafts[workoutId] ?? null);
+export const getDraft = (key) => clone(state.drafts[key] ?? null);
 
 /** Utkastet slik det er nå, eller slik det blir hvis hun ikke har begynt. */
-export const currentDraft = (workoutId) => getDraft(workoutId) ?? buildDraft(workoutId);
+export const currentDraft = (key) => getDraft(key) ?? buildDraft(key);
 
 /** Påbegynte økter, nyeste først. */
 export const getDrafts = () => clone(Object.values(state.drafts)).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
 /** Med `fresh` (et urørt utkast) lagres ikke et utkast der hun har angret alt, så det ikke maser senere. */
 export function saveDraft(draft, fresh) {
+  const key = draftKey(draft);
   if (fresh && !draft.note.trim() && JSON.stringify(draft.entries) === JSON.stringify(fresh.entries)) {
-    delete state.drafts[draft.workoutId];
-    nextId[draft.workoutId] = draft.id;
+    delete state.drafts[key];
+    nextId[key] = draft.id;
   } else {
-    state.drafts[draft.workoutId] = clone(draft);
+    state.drafts[key] = clone(draft);
   }
   return commit();
 }
 
 /** Utkastet er ute av verden. Det neste får ny id. */
-function closeDraft(workoutId) {
-  delete state.drafts[workoutId];
-  delete nextId[workoutId];
+function closeDraft(key) {
+  delete state.drafts[key];
+  delete nextId[key];
 }
 
-export function discardDraft(workoutId) {
-  closeDraft(workoutId);
+export function discardDraft(key) {
+  closeDraft(key);
   return commit();
 }
 
@@ -414,18 +459,18 @@ export function markDraftDone(workoutId, id, marks) {
 }
 
 /** Lagrer utkastet som fullført økt. Sett som ikke er huket av, blir ikke med. */
-export function finishDraft(workoutId) {
-  const draft = getDraft(workoutId);
+export function finishDraft(key) {
+  const draft = getDraft(key);
   const entries = draft.entries
     .map(({ exerciseId, sets, timerName }) => tidy({ exerciseId, sets: sets.filter((s) => s.done), timerName }))
     .filter((e) => e.sets.length);
   const now = new Date();
   const today = new Date(draft.startedAt).toDateString() === now.toDateString();
   // Fullføres den en annen dag, er varigheten ukjent.
-  const { id, name, title, startedAt, note } = draft;
+  const { id, workoutId, name, title, startedAt, note } = draft;
   const session = { id, workoutId, name, title, startedAt, endedAt: today ? now.toISOString() : startedAt, note, entries };
   state.sessions.push(session);
-  closeDraft(workoutId);
+  closeDraft(key);
   commit();
   return clone(session);
 }

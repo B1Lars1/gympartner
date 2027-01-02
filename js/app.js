@@ -1,16 +1,19 @@
 // App-skall: faner, ruting og oppdatering.
 //
 // Ruter (hash):
-//   #hjem  #ny (velg økt)  #okt-<workoutId>  #rediger-<workoutId>  #rediger-ny
+//   #hjem  #ny (velg økt)  #okt-<workoutId>  #rediger-<workoutId>  #rediger-ny  #lop (løpetur ute)
+//   #ny-<dag>  #okt-<workoutId>@<dag>  #lop-<dag>  i ettertid, dag er «2026-12-30»
 //   #timer-<timerId>~<workoutId>[~rediger]  #timer-ny~<workoutId>  #statistikk  #logg-<sessionId>
 // En side er en funksjon (root, param) som fyller root, og kan returnere en oppryddingsfunksjon.
 
 import { homePage, pickPage } from './pages/home.js';
 import { editPage } from './pages/edit.js';
 import { workoutPage, sessionPage } from './pages/workout.js';
+import { runPage, savedRunPage } from './pages/run.js';
 import { timerPage } from './pages/timer.js';
 import { statsPage } from './pages/stats.js';
 import { run } from './timer/engine.js';
+import { getSession } from './store.js';
 import { h, icon, toast } from './ui.js';
 
 const TABS = [
@@ -30,12 +33,13 @@ function resolve() {
   const [, name, param = null] = hash.match(/^([a-z]+)(?:-(.+))?$/) ?? [];
   return {
     hjem: { tab: 'hjem', page: homePage },
-    ny: { tab: 'hjem', page: pickPage },
+    ny: { tab: 'hjem', page: pickPage, param },
+    lop: { tab: 'hjem', page: runPage, param },
     okt: { tab: 'hjem', page: workoutPage, param },
     rediger: { tab: 'hjem', page: editPage, param },
     timer: { tab: 'hjem', page: timerPage, param },
     statistikk: { tab: 'statistikk', page: statsPage },
-    logg: { tab: 'statistikk', page: sessionPage, param },
+    logg: { tab: 'statistikk', page: getSession(param)?.run ? savedRunPage : sessionPage, param },
   }[name];
 }
 

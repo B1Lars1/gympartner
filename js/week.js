@@ -1,7 +1,7 @@
 // Én kalenderuke, mandag til søndag: hvilke dager hun har trent, og hvor mange økter det ble.
 
 import { getSessions, mondayOf } from './store.js';
-import { dateLong, dateShort, h, icon, sheet } from './ui.js';
+import { dateLong, dateShort, h, icon, isoDay, sheet, upper } from './ui.js';
 
 export const PER_WEEK = 3; // målet hennes
 
@@ -23,9 +23,9 @@ export function weekDates(date) {
   return `${from.getMonth() === to.getMonth() ? `${from.getDate()}.` : dateShort(from)}–${dateShort(to)}`;
 }
 
-/** De sju dagene i uka, med øktene som startet den dagen: styrke før intervaller, så nyeste først. */
+/** De sju dagene i uka, med øktene som startet den dagen: styrke før intervaller og løpeturer, så nyeste først. */
 export function weekDays(sessions, date) {
-  const alone = (s) => s.workoutId === 'interval';
+  const alone = (s) => ['interval', 'run'].includes(s.workoutId);
   return Array.from({ length: 7 }, (_, i) => {
     const day = addDays(mondayOf(date), i);
     const key = day.toDateString();
@@ -65,14 +65,17 @@ function dayView({ date, sessions }, now) {
     h('span', { class: 'week-date num', 'aria-hidden': 'true' }, String(date.getDate()),
       sessions.length > 1 && h('span', { class: 'week-more' }, sessions.map(() => h('i')))),
   ];
-  if (!sessions.length) return h('span', { ...props, role: 'img' }, inside);
+  if (!sessions.length && date > now) return h('span', { ...props, role: 'img' }, inside);
+  if (!sessions.length) {
+    return h('a', { ...props, 'aria-label': `${props['aria-label']}. Legg til`, href: today ? '#ny' : `#ny-${isoDay(date)}` }, inside);
+  }
   const open = (s) => { location.hash = `#logg-${s.id}`; };
   if (sessions.length === 1) return h('a', { ...props, href: `#logg-${sessions[0].id}` }, inside);
   return h('button', {
     ...props,
     type: 'button',
     onclick: () => sheet({
-      title: dateLong(date).replace(/^./, (c) => c.toUpperCase()),
+      title: upper(dateLong(date)),
       actions: sessions.map((s, i) => ({ label: names[i], onclick: () => open(s) })),
     }),
   }, inside);
@@ -84,8 +87,9 @@ function dayView({ date, sessions }, now) {
  */
 export function weekView({ navigable = false, onchange } = {}) {
   const sessions = getSessions();
-  const first = mondayOf(sessions.at(-1)?.startedAt ?? new Date());
   let now = new Date();
+  // Et år bakover, så hun kan føre inn økter fra før hun fikk appen.
+  const first = Math.min(mondayOf(sessions.at(-1)?.startedAt ?? now), mondayOf(addDays(now, -364)));
   let monday;
 
   const title = h('h2', { class: 'week-title' });
@@ -93,6 +97,8 @@ export function weekView({ navigable = false, onchange } = {}) {
   const days = h('div', { class: 'week-days' });
   const count = h('p', { class: 'week-count' });
   const reached = h('p', { class: 'week-reached' }, 'Målet for uka er nådd');
+
+  const hint = h('p', { class: 'week-hint' }, 'Trykk på en dag for å føre en økt der.');
 
   const step = (glyph, label, delta) => h('button', {
     type: 'button', class: 'icon-btn', 'aria-label': label,
@@ -113,6 +119,7 @@ export function weekView({ navigable = false, onchange } = {}) {
     days.replaceChildren(...week.map((d) => dayView(d, now)));
     count.replaceChildren(h('strong', { class: 'num' }, number), ` ${rest}`);
     reached.hidden = n < PER_WEEK;
+    hint.hidden = monday >= mondayOf(now);
     back.disabled = monday <= first;
     forward.disabled = monday >= mondayOf(now);
   };
@@ -123,7 +130,8 @@ export function weekView({ navigable = false, onchange } = {}) {
       h('div', { 'aria-live': navigable && 'polite' }, title, dates),
       navigable && h('div', { class: 'week-nav' }, back, forward)),
     days,
-    h('div', { class: 'week-foot' }, count, reached));
+    h('div', { class: 'week-foot' }, count, reached),
+    hint);
   view.show = show;
 
   // iOS holder appen åpen i dagevis: våkner den en annen dag, er det en ny dag og kanskje ei ny uke.

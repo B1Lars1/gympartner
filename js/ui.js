@@ -146,6 +146,26 @@ function outside(el, e) {
   return e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right;
 }
 
+/** Datofelt uten framtid. onpick(dag) kalles med «2026-12-30». */
+export function dateField(value, onpick) {
+  let day = value;
+  return h('div', {},
+    h('label', { class: 'label', for: 'date' }, 'Dato'),
+    h('input', {
+      class: 'input input-line', id: 'date', type: 'date', value, max: isoDay(Date.now()),
+      onchange: (e) => {
+        const future = e.target.value > isoDay(Date.now()); // iOS håndhever ikke max
+        if (future || !e.target.value) {
+          e.target.value = day;
+          if (future) toast('Datoen kan ikke være fram i tid');
+          return;
+        }
+        day = e.target.value;
+        onpick(day);
+      },
+    }));
+}
+
 let toastTimer;
 /** toast('Økta er slettet', { label: 'Angre', onclick }) */
 export function toast(message, action, ms = action ? 7000 : 3000) {
@@ -171,9 +191,26 @@ export function parseNum(text) {
 /** 1695 → «28:15» */
 export const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
 
+/** Som clock, men med timer når det trengs: «1:05:30» */
+export function duration(sec) {
+  const s = Math.round(sec);
+  return s < 3600 ? clock(s) : `${Math.floor(s / 3600)}:${clock(s % 3600).padStart(5, '0')}`;
+}
+
+/** Datoen slik <input type="date"> vil ha den, i lokal tid, og midt på den dagen. */
+export const isoDay = (date) => {
+  const d = new Date(date);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+};
+export const noon = (day) => new Date(`${day}T12:00`);
+
+/** En dag som har vært, og ikke i dag. */
+export const isPastDay = (day) => /^\d{4}-\d\d-\d\d$/.test(day ?? '') && !Number.isNaN(noon(day).getTime()) && day < isoDay(Date.now());
+
 const df = (opts) => { const f = new Intl.DateTimeFormat('nb-NO', opts); return (d) => f.format(new Date(d)); };
 export const dateShort = df({ day: 'numeric', month: 'short' });
 export const dateLong = df({ weekday: 'long', day: 'numeric', month: 'long' });
+export const upper = (text) => text[0].toUpperCase() + text.slice(1);
 
 /** «i dag», «i går», «for 3 dager siden», ellers «12. mars» */
 export function dateRelative(d) {

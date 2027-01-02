@@ -214,6 +214,8 @@ body.immersive .tabs { display: none; }
 }
 .input:focus { outline: none; border-color: var(--brand); background: var(--surface); }
 .input::placeholder { color: var(--ink-3); opacity: 1; }
+.input-line { border: 1px solid var(--line); background: var(--surface); }
+input.input-line { display: block; text-align: start; }
 textarea.input { display: block; resize: none; min-height: 84px; }
 .label { display: block; font-weight: 500; font-size: .9375rem; margin-bottom: 6px; }
 

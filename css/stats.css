@@ -28,6 +28,7 @@
 .week-foot { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; column-gap: 16px; margin-top: 18px; }
 .week-count { color: var(--ink-2); font-size: 1.0625rem; }
 .week-count strong { margin-right: 4px; color: var(--ink); font-size: 3.25rem; font-weight: 300; line-height: 1.1; letter-spacing: -.03em; }
+.week-hint { margin-top: 10px; color: var(--ink-2); font-size: .9375rem; }
 .week-reached { color: var(--gold); font-size: .9375rem; }
 
 /* ---------- Antall økter ---------- */
@@ -38,6 +39,8 @@
 .facts div + div { border-left: 1px solid var(--line); padding-left: 14px; }
 .facts dd { font-size: 2.125rem; font-weight: 300; line-height: 1.15; }
 .facts dt { color: var(--ink-2); font-size: .8125rem; line-height: 1.35; }
+
+.run-facts { margin-top: 28px; }
 
 .chart-title { margin: 32px 0 8px; font-size: 1.25rem; }
 

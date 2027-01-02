@@ -367,3 +367,47 @@ test('versjon 3: ukedagene og ukeplanen er borte, og alt annet er som før', asy
   assert.deepEqual(s.getSettings(), { sound: 'mix', lastBackup: null });
   assert.deepEqual(s.getSessions().length, before.sessions.length);
 });
+
+test('en økt i ettertid har eget utkast, tall fra før den dagen og riktig dato', async () => {
+  const s = await freshStore('ettertid');
+  const squat = (d) => d.entries.find((e) => e.exerciseId === 'kneboy');
+  const train = (key, kg) => {
+    const d = s.buildDraft(key);
+    squat(d).sets = squat(d).sets.map(() => ({ kg, reps: 10, sec: null, done: true }));
+    s.saveDraft(d);
+    return s.finishDraft(key);
+  };
+  train('okt1@2026-12-01', 40);
+  train('okt1', 60);
+
+  // En påbegynt økt i dag og den samme økta i ettertid rører ikke hverandre.
+  const today = s.buildDraft('okt1');
+  squat(today).sets[0].done = true;
+  s.saveDraft(today);
+  const late = s.buildDraft('okt1@2026-12-09');
+  assert.equal(squat(late).sets[0].kg, 40);
+  assert.equal(squat(today).sets[0].kg, 60);
+  squat(late).sets[0].done = true;
+  s.saveDraft(late);
+  assert.equal(s.getDrafts().length, 2);
+  const saved = s.finishDraft('okt1@2026-12-09');
+  assert.equal(saved.workoutId, 'okt1');
+  assert.equal(new Date(saved.startedAt).toDateString(), new Date(2026, 11, 9).toDateString());
+  assert.equal(s.getDraft('okt1').id, today.id);
+  // Det hun gjorde i dag, er fortsatt «sist».
+  assert.equal(s.lastEntry('kneboy', 'okt1').sets[0].kg, 60);
+});
+
+test('løpeturer lagres, flyttes og følger med i sikkerhetskopien', async () => {
+  const s = await freshStore('lop');
+  s.setRunDraft({ typed: 'x', km: '5' });
+  const run = s.addRun({ km: 5.2, sec: 1695, date: '2026-12-09', note: '' });
+  assert.equal(s.getRunDraft(), null);
+  s.moveSession(run, '2026-12-08');
+  s.updateSession(run);
+  s.importData(s.exportData());
+  const [saved] = s.getSessions();
+  assert.deepEqual(saved.run, { km: 5.2, sec: 1695 });
+  assert.equal(new Date(saved.startedAt).getDate(), 8);
+  assert.ok(s.nextWorkoutId());
+});

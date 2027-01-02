@@ -4,7 +4,8 @@ import {
   checkBackup, exportData, getExercise, getSessions, getSettings, getWorkout, getWorkouts, importData, isLogged, mondayOf, setSettings,
 } from '../store.js';
 import { GROUPS, LIBRARY } from '../data/exercises.js';
-import { h, icon, sheet, toast, num, clock, dateShort, setText } from '../ui.js';
+import { h, icon, sheet, toast, num, clock, dateShort, duration, setText, upper } from '../ui.js';
+import { pace, runText, speed, speedText } from '../pace.js';
 import { PER_WEEK, addDays, weekNumber, weekView } from '../week.js';
 
 const HISTORY_STEP = 10;
@@ -37,11 +38,11 @@ export function countSummary(sessions, now = new Date()) {
 /** Øktmalen heter det den heter nå. Er den slettet, gjelder navnet fra sist hun tok økta. sessions: nyeste først. */
 const workoutName = (id, sessions) => getWorkout(id)?.name ?? sessions.find((s) => s.workoutId === id)?.name ?? 'Økt';
 
-/** I samme rekkefølge som malene, så slettede økter, og intervaller kjørt alene til slutt. */
+/** I samme rekkefølge som malene, så slettede økter, så intervaller kjørt alene og løpeturer til slutt. */
 function inOrder(ids) {
   const order = getWorkouts().map((w) => w.id);
-  const place = (id) => { if (id === 'interval') return Infinity; return order.includes(id) ? order.indexOf(id) : order.length; };
-  return [...ids].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
+  const place = (id) => (order.includes(id) ? order.indexOf(id) : order.length + 1 + ['interval', 'run'].indexOf(id));
+  return [...ids].sort((a, b) => place(a) - place(b));
 }
 
 /** Hvor mange hun har tatt av hver økt: [{ id, name, count }] */
@@ -102,6 +103,7 @@ export function sessionTotals(session) {
 
 /** Linja under økta i historikken: «Intervaller · 6 sett · 2 153 kg løftet». */
 export function sessionSummary(session) {
+  if (session.run) return runText(session.run);
   const done = session.entries.filter((e) => e.sets.some((s) => s.done))
     .map((e) => ({ ...getExercise(e.exerciseId), timerName: e.timerName }));
   const { sets, kg } = sessionTotals(session);
@@ -112,6 +114,18 @@ export function sessionSummary(session) {
   ].filter(Boolean);
   // Bare oppvarming eller tøying: da nevnes det hun faktisk gjorde.
   return (parts.length ? parts : done.map((x) => x.name)).join(' · ') || 'Ingen øvelser ført';
+}
+
+/** Løpeturene, eldste først, med fart i km/t og én desimal: [{ sessionId, startedAt, run, value }] */
+export const runPoints = (sessions, measure) => sessions.filter((s) => s.run)
+  .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+  .map((s) => ({ sessionId: s.id, startedAt: s.startedAt, run: s.run, value: measure === 'km' ? s.run.km : Math.round(speed(s.run) * 10) / 10 }));
+
+export function runSummary(sessions, now = new Date()) {
+  const runs = runPoints(sessions, 'km');
+  const sum = (list) => Math.round(list.reduce((total, p) => total + p.value, 0) * 10) / 10;
+  const inMonth = (p) => { const d = new Date(p.startedAt); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); };
+  return { total: sum(runs), month: sum(runs.filter(inMonth)), longest: Math.max(0, ...runs.map((p) => p.value)) };
 }
 
 const difference = (points) => Math.round((points.at(-1).value - points[0].value) * 100) / 100;
@@ -140,7 +154,6 @@ const monthYear = new Intl.DateTimeFormat('nb-NO', { month: 'long', year: 'numer
 
 const isThisYear = (d) => new Date(d).getFullYear() === new Date().getFullYear();
 const longDate = (d) => (isThisYear(d) ? dayMonth : dayMonthYear).format(new Date(d));
-const capital = (s) => s[0].toUpperCase() + s.slice(1);
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 
 const MEASURES = {
@@ -148,6 +161,8 @@ const MEASURES = {
   volume: { label: 'Totalt løftet', unit: 'kg' },
   reps: { label: 'Beste sett', unit: 'reps' },
   sec: { label: 'Lengste hold', unit: 'sek' },
+  speed: { label: 'Snittfart', unit: 'km/t' },
+  km: { label: 'Distanse', unit: 'km' },
 };
 const withUnit = (value, measure) => `${num(value)} ${MEASURES[measure].unit}`;
 const perEach = (exercise, measure) => (exercise.each && (measure === 'reps' || measure === 'sec') ? ` per ${exercise.each}` : '');
@@ -276,9 +291,9 @@ function lineChart(observer, points, measure, summary) {
       const p = points[i];
       readout.replaceChildren(
         h('div', {},
-          h('p', { class: 'readout-date' }, capital(weekdayLong.format(new Date(p.startedAt))),
+          h('p', { class: 'readout-date' }, upper(weekdayLong.format(new Date(p.startedAt))),
             measure === 'volume' && ` · ${withUnit(p.value, measure)}`),
-          h('p', { class: 'readout-sets num' }, p.sets.map((s) => h('span', {}, setText(s))))),
+          h('p', { class: 'readout-sets num' }, (p.run ? [runText(p.run)] : p.sets.map(setText)).map((text) => h('span', {}, text)))),
         h('a', { class: 'icon-btn', href: `#logg-${p.sessionId}`, 'aria-label': `Se økta ${longDate(p.startedAt)}` }, icon('next')),
       );
     },
@@ -328,7 +343,7 @@ function sparkline(points) {
 // ---------- Siden ----------
 
 // Valgene huskes når hun går til en økt og tilbake igjen.
-const defaults = { exercise: null, workout: null, measure: 'kg', shown: HISTORY_STEP, scroll: 0 };
+const defaults = { run: 'speed', exercise: null, workout: null, measure: 'kg', shown: HISTORY_STEP, scroll: 0 };
 const view = { ...defaults };
 
 // Siden hun kom fra. Lytteren må stå før app.js sin, så den er oppdatert når siden tegnes.
@@ -467,6 +482,33 @@ function progressSections(observer, sessions) {
   ];
 }
 
+function runSection(observer, sessions) {
+  if (!sessions.some((s) => s.run)) return null;
+  const c = runSummary(sessions);
+  const fact = (value, text) => h('div', {}, h('dt', {}, text), h('dd', { class: 'num' }, num(value)));
+  const panel = h('div', { class: 'progress' });
+  const show = () => {
+    const focused = panel.contains(document.activeElement);
+    observer.forget(panel);
+    const measure = view.run;
+    const points = runPoints(sessions, measure);
+    const now = points.at(-1);
+    const { label: name, unit } = MEASURES[measure];
+    panel.replaceChildren(h('div', {},
+      segmented('Mål for løpeturene', ['speed', 'km'].map((m) => [m, MEASURES[m].label]), measure, (m) => { view.run = m; show(); }),
+      h('div', { class: 'headline' },
+        h('p', { class: 'now' }, h('strong', { class: 'num' }, measure === 'speed' ? speedText(now.run) : num(now.value)), ` ${unit}`),
+        h('p', { class: 'change' }, points.length > 1 ? changeText(points, measure) : `Første tur, ${longDate(now.startedAt)}`),
+        h('p', { class: 'what num' }, `${measure === 'speed' ? pace(now.run) : duration(now.run.sec)}, sist ${longDate(now.startedAt)}`))));
+    if (points.length > 1) panel.append(...lineChart(observer, points, measure, `Løpeturer, ${name.toLowerCase()}: ${withUnit(now.value, measure)}. ${changeText(points, measure)}.`));
+    else panel.append(h('div', { class: 'single' }, h('p', {}, 'Kurven kommer når du har ført en løpetur til.')));
+    if (focused) panel.querySelector('[aria-pressed="true"]').focus();
+  };
+  show();
+  return section('Løping ute', null, panel, h('dl', { class: 'facts run-facts' },
+    fact(c.total, 'Kilometer i alt'), fact(c.month, `Kilometer i ${monthLong.format(new Date())}`), fact(c.longest, 'Lengste tur')));
+}
+
 function historySection(sessions) {
   const body = h('div', {});
   const row = (s) => {
@@ -482,7 +524,7 @@ function historySection(sessions) {
   const draw = () => {
     const months = new Map();
     for (const s of sessions.slice(0, view.shown)) {
-      const month = capital(monthYear.format(new Date(s.startedAt)));
+      const month = upper(monthYear.format(new Date(s.startedAt)));
       if (!months.has(month)) months.set(month, []);
       months.get(month).push(s);
     }
@@ -597,7 +639,7 @@ export function statsPage(root) {
     root.replaceChildren(h('div', { class: 'stats' },
       h('header', { class: 'page-head' }, h('h1', {}, 'Statistikk')),
       sessions.length
-        ? [countSection(observer, sessions), progressSections(observer, sessions), historySection(sessions)]
+        ? [countSection(observer, sessions), runSection(observer, sessions), progressSections(observer, sessions), historySection(sessions)]
         : h('div', { class: 'empty' },
           icon('chart'),
           h('h2', {}, 'Her kommer fremgangen din'),

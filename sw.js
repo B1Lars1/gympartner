@@ -1,6 +1,6 @@
 // Gjør at appen åpner uten nett (dårlig dekning i treningssenter).
 // Øk VERSION ved hver endring av appen, ellers får ikke telefonen den nye versjonen.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `gympartner-${VERSION}`;
 const FILES = [
   './',
@@ -18,6 +18,7 @@ const FILES = [
   'js/figures.js',
   'js/exercise-sheets.js',
   'js/week.js',
+  'js/pace.js',
   'js/confetti.js',
   'js/data/exercises.js',
   'js/data/howto.js',
@@ -26,6 +27,7 @@ const FILES = [
   'js/pages/home.js',
   'js/pages/edit.js',
   'js/pages/workout.js',
+  'js/pages/run.js',
   'js/pages/timer.js',
   'js/pages/stats.js',
   'js/timer/engine.js',

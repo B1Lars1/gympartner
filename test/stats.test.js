@@ -142,3 +142,26 @@ test('aksen dekker verdiene med høyst tre runde streker', () => {
 test('sikkerhetskopien får lokal dato i navnet', () => {
   assert.equal(stats.backupName(new Date(2027, 0, 3, 0, 30)), 'gympartner-2027-01-03.json');
 });
+
+test('løpetur: tid, tempo, fart og summer', async () => {
+  const pace = await import('../js/pace.js');
+  const run = pace.readRun({ km: '5,2', h: '', m: '28', s: '15' });
+  assert.deepEqual(run, { km: 5.2, sec: 1695 });
+  assert.equal(pace.runText(run), '5,2 km · 28:15 · 5:26 per km');
+  assert.equal(pace.speedText(run), '11,0');
+  assert.equal(pace.pace({ km: 1, sec: 299.7 }), '5:00 per km'); // aldri 4:00 eller 4:60
+  assert.equal(pace.runText({ km: 10, sec: 3930 }), '10 km · 1:05:30 · 6:33 per km');
+  assert.equal(pace.readRun({ km: '10', h: '', m: '75', s: '' }).sec, 4500);
+  assert.equal(pace.readRun({ km: '5', h: '', m: '', s: '' }), null);
+  assert.equal(pace.readRun({ km: '', h: '', m: '30', s: '' }), null);
+
+  const runs = [
+    { ...session('b', 'run', at(2027, 1, 2)), run: { km: 6, sec: 1800 } },
+    session('s', 'okt1', at(2027, 1, 1)),
+    { ...session('a', 'run', at(2026, 12, 20)), run: { km: 5.2, sec: 1695 } },
+  ];
+  assert.deepEqual(stats.runPoints(runs, 'speed').map((p) => p.value), [11, 12]);
+  assert.deepEqual(stats.runSummary(runs, new Date(2027, 0, 3)), { total: 11.2, month: 6, longest: 6 });
+  assert.equal(stats.sessionSummary(runs[0]), '6 km · 30:00 · 5:00 per km');
+  assert.deepEqual(stats.countKinds(runs).map((k) => k.id), ['okt1', 'run']);
+});

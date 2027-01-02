@@ -185,14 +185,12 @@
 /* ---------- Avslutning og oppsummering ---------- */
 
 .wo-note { field-sizing: content; }
-.wo-note, .wo-date { border: 1px solid var(--line); background: var(--surface); }
-.wo-date { display: block; text-align: start; }
 .wo-end { display: grid; gap: 12px; margin-top: 32px; }
 
 .wo-goal { margin-top: 6px; color: var(--gold); font-weight: 500; }
 .confetti { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
-.wo-totals { display: flex; gap: 40px; margin-top: 20px; }
-.wo-totals dd { color: var(--ink); font-size: 2.75rem; font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }
+.wo-totals { display: flex; flex-wrap: wrap; gap: 16px clamp(20px, 9vw, 40px); margin-top: 20px; }
+.wo-totals dd { white-space: nowrap; color: var(--ink); font-size: 2.75rem; font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }
 .wo-totals small { margin-inline-start: 5px; color: var(--ink-2); font-size: 1rem; font-weight: 400; letter-spacing: 0; }
 .wo-better { margin-top: 24px; color: var(--ink); font-size: 1.1875rem; }
 .wo-better-row { padding-block: 10px; border-top: 1px solid var(--line); }

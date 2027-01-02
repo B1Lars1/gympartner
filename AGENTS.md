@@ -30,7 +30,7 @@ Rett eller slett det som ikke stemmer lenger, i stedet for å legge til på slut
 1. Gjør tilbakemeldingene om til en punktliste, og finn årsaken til hver feil i koden før noe endres.
 2. Gjør grunnarbeidet som flere filer bygger på, først selv: `store.js`, `data/`, `ui.js`, `base.css`, `app.js`, `sw.js`.
 3. Små runder gjør du ferdig alene. Store runder deles på agenter etter filer, så to aldri endrer samme fil samtidig:
-   - øktsiden: `pages/workout.js`, `workout.css`
+   - øktsiden og løpetur: `pages/workout.js`, `pages/run.js`, `pace.js`, `workout.css`
    - forside, redigering og øvelsesvelger: `pages/home.js`, `pages/edit.js`, `exercise-sheets.js`, `home.css`, `exercises.css`
    - timer, lyd, statistikk og uke: `pages/timer.js`, `timer/`, `pages/stats.js`, `week.js`, `timer.css`, `stats.css` og testene deres
    - illustrasjoner: `figures.js`, `data/howto.js`
@@ -72,6 +72,8 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - «Sirkel» i økt 2: vekten føres én gang per øvelse, og rundene hukes av.
 - Mageøkta har 20 sek pause mellom øvelsene og 4 min mellom rundene. Hun kan endre begge, og tiden på startknappen følger det som gjenstår. Dette er hun godt fornøyd med.
 - Målet er tre økter per uke, mandag til søndag. Den tredje gir konfetti. Kalenderuker i statistikken skal være der.
+- Hun kan føre økter i ettertid: bla uke for uke på forsiden og trykke på en dag, eller «Tidligere økt» nederst på «Ny økt». Et slikt utkast har egen nøkkel (`okt1@2026-12-30`), så det ikke blandes med økta hun holder på med i dag. Der er det ingen timere, og tallene hentes fra før den dagen.
+- «Løpetur ute» er distanse og tid. Tempo og fart regnes ut (`js/pace.js`) og lagres ikke. En løpetur teller som en økt i ukemålet.
 - «Med musikk» er standard, for hun må kunne høre på musikk mens hun løper. Lydene er godkjent: dype signaler, og ringeklokke ved lange pauser og nedtrapping.
 
 ## Lyd på iPhone
