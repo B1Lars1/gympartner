@@ -48,8 +48,8 @@ const LIST = [
 
   ['utfall', 'Utfall', 'optional', 'ettbein', 'Manualer eller uten utstyr', { perHand: true, each: 'bein', detail: 'Gående eller stillestående', tip: 'Kroppsvekt eller manualer', also: 'lunges lunge utfallssteg' }],
   ['omvendt-utfall', 'Omvendt utfall', 'optional', 'ettbein', 'Manualer eller uten utstyr', { perHand: true, each: 'bein', tip: 'Steg bakover, mer skånsomt for knærne', also: 'reverse lunge lunges' }],
-  ['bulgarsk-utfall', 'Bulgarsk utfall', 'optional', 'ettbein', 'Benk', { each: 'bein', tip: 'Bakerste fot på benken', also: 'bulgarian split squat' }],
-  ['oppsteg', 'Oppsteg på kasse', 'optional', 'ettbein', 'Kasse eller benk', { each: 'bein', tip: 'Press fra med foten på kassen', also: 'step up stepup kassesteg' }],
+  ['bulgarsk-utfall', 'Bulgarsk utfall', 'optional', 'ettbein', 'Benk', { perHand: true, each: 'bein', tip: 'Bakerste fot på benken', also: 'bulgarian split squat' }],
+  ['oppsteg', 'Oppsteg på kasse', 'optional', 'ettbein', 'Kasse eller benk', { perHand: true, each: 'bein', tip: 'Press fra med foten på kassen', also: 'step up stepup kassesteg' }],
 
   ['hip-thrust', 'Hip thrust', 'optional', 'sete', 'Benk og stang', { tip: 'Med stang eller kroppsvekt', also: 'hoftehev hofteløft hiptrust' }],
   ['seteloft', 'Seteløft på gulvet', 'optional', 'sete', 'Matte', { tip: 'Klem setet sammen på toppen', also: 'glute bridge hofteløft seteløft bro' }],

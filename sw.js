@@ -1,6 +1,6 @@
 // Gjør at appen åpner uten nett (dårlig dekning i treningssenter).
 // Øk VERSION ved hver endring av appen, ellers får ikke telefonen den nye versjonen.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `gympartner-${VERSION}`;
 const FILES = [
   './',

@@ -170,5 +170,5 @@ test('kg per hånd teller begge hendene i det hun har løftet til sammen', () =>
   const one = { startedAt: '2026-12-29T17:00:00.000Z', workoutId: 'okt2', entries: [{ exerciseId: 'bicepscurl', sets: [{ kg: 8, reps: 10, done: true }] }] };
   assert.equal(stats.sessionTotals(one).kg, 160);
   const hands = store.getExercises().filter((e) => e.perHand).map((e) => e.id).sort();
-  assert.deepEqual(hands, ['bicepscurl', 'brystroing', 'hammercurl', 'manualpress', 'omvendt-utfall', 'rumensk-manualer', 'sidehev', 'skulderpress', 'utfall']);
+  assert.deepEqual(hands, ['bicepscurl', 'brystroing', 'bulgarsk-utfall', 'hammercurl', 'manualpress', 'omvendt-utfall', 'oppsteg', 'rumensk-manualer', 'sidehev', 'skulderpress', 'utfall']);
 });
