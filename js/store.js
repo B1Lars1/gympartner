@@ -26,7 +26,7 @@ const empty = () => ({
   version: VERSION,
   sessions: [],
   drafts: {},
-  run: null, // løpeturen hun holder på å skrive inn: { typed, date, km, h, m, s, note }, alt som tekst
+  runs: {}, // løpeturer hun holder på å skrive inn, per dag: { date, km, h, m, s, note }, alt som tekst
   workouts: null, // null = WORKOUTS uendret
   exercises: [], // øvelser hun har laget selv
   timers: null, // null = PRESETS uendret
@@ -281,14 +281,24 @@ export function addRun({ km, sec, date, note }) {
   const startedAt = (date === isoDay(Date.now()) ? new Date() : noon(date)).toISOString();
   const session = { id: uid(), workoutId: 'run', name: 'Løpetur', title: '', startedAt, endedAt: startedAt, note, entries: [], run: { km, sec } };
   state.sessions.push(session);
-  state.run = null;
+  delete state.runs[date];
   commit();
   return clone(session);
 }
 
-export const getRunDraft = () => clone(state.run);
-export function setRunDraft(run) {
-  state.run = clone(run);
+/** Påbegynte løpeturer, nyeste dag først. */
+export const getRunDrafts = () => clone(Object.values(state.runs)).sort((a, b) => b.date.localeCompare(a.date));
+export const getRunDraft = (date) => clone(state.runs[date] ?? null);
+
+/** Har hun visket ut alt, er det ikke noe utkast lenger. */
+export function saveRunDraft(run) {
+  const { date, ...typed } = run;
+  if (Object.values(typed).some((text) => text.trim())) state.runs[date] = clone(run); else delete state.runs[date];
+  return commit();
+}
+
+export function discardRunDraft(date) {
+  delete state.runs[date];
   return commit();
 }
 

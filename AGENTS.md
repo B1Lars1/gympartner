@@ -73,7 +73,7 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - Mageøkta har 20 sek pause mellom øvelsene og 4 min mellom rundene. Hun kan endre begge, og tiden på startknappen følger det som gjenstår. Dette er hun godt fornøyd med.
 - Målet er tre økter per uke, mandag til søndag. Den tredje gir konfetti. Kalenderuker i statistikken skal være der.
 - Hun kan føre økter i ettertid: bla uke for uke på forsiden og trykke på en dag, eller «Tidligere økt» nederst på «Ny økt». Et slikt utkast har egen nøkkel (`okt1@2026-12-30`), så det ikke blandes med økta hun holder på med i dag. Der er det ingen timere, og tallene hentes fra før den dagen.
-- «Løpetur ute» er distanse og tid. Tempo og fart regnes ut (`js/pace.js`) og lagres ikke. En løpetur teller som en økt i ukemålet.
+- «Løpetur ute» er distanse og tid. Tempo og fart regnes ut (`js/pace.js`) og lagres ikke. En løpetur teller som en økt i ukemålet. Halvferdige løpeturer ligger i `runs`, én per dag, og vises på forsiden. Er farten urimelig, spør appen før den lagrer.
 - «Med musikk» er standard, for hun må kunne høre på musikk mens hun løper. Lydene er godkjent: dype signaler, og ringeklokke ved lange pauser og nedtrapping.
 
 ## Lyd på iPhone
@@ -101,6 +101,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 - Playwright er installert i skymiljøet: `require('playwright')` fra en `.cjs`-fil utenfor repoet. Bruk 393×852, `isMobile`, `hasTouch` og `serviceWorkers: 'block'`, unntatt når du prøver oppdatering og bruk uten nett. Bruk `tap()` og ikke bare `click()`, og se på skjermbildene. Det som ligger utenfor repoet, forsvinner med økta.
 - Feller:
   - Innhold som flytter seg under fingeren, gjør at et dobbelttrykk treffer noe annet. Sett av plassen på forhånd, og se bort fra trykk rett etter et skifte.
+  - Et dobbelttrykk på knappen som lukker et ark, kan treffe siden under. Derfor ser `js/ui.js` bort fra trykk i 500 ms etter at et ark er lukket. Skript må vente like lenge.
   - `replaceChildren` skriver ut `false` som tekst. Det gjør ikke `h()` i `js/ui.js`.
   - Siden bak et ark skal stå stille. Det sørger `holdPage` i `js/ui.js` for, så nye rulleområder i ark må prøves med drag.
   - Tekst som viser antall eller tid, må regnes ut på nytt når noe endres, ikke bare når siden tegnes.

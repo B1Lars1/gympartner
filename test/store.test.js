@@ -400,9 +400,12 @@ test('en økt i ettertid har eget utkast, tall fra før den dagen og riktig dato
 
 test('løpeturer lagres, flyttes og følger med i sikkerhetskopien', async () => {
   const s = await freshStore('lop');
-  s.setRunDraft({ typed: 'x', km: '5' });
+  const typed = (date, km) => ({ date, km, h: '', m: '', s: '', note: '' });
+  s.saveRunDraft(typed('2026-12-09', '5'));
+  s.saveRunDraft(typed('2026-12-10', '7'));
+  s.saveRunDraft(typed('2026-12-11', ''));
   const run = s.addRun({ km: 5.2, sec: 1695, date: '2026-12-09', note: '' });
-  assert.equal(s.getRunDraft(), null);
+  assert.deepEqual(s.getRunDrafts().map((r) => r.km), ['7']);
   s.moveSession(run, '2026-12-08');
   s.updateSession(run);
   s.importData(s.exportData());

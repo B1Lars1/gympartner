@@ -11,11 +11,11 @@ import {
 import { playDemo } from '../timer/audio.js';
 import { copyTimer, editorView, openEditor, pauseRows, timeline } from '../timer/editor.js';
 import { cueList, describe, phaseName, run, secText, timerForDraft, wordsFor } from '../timer/engine.js';
-import { clock, h, icon, sheet, toast } from '../ui.js';
+import { clock, h, icon, redraw, sheet, toast } from '../ui.js';
 
 /** Går til en side, eller tegner den på nytt hvis vi alt er der. */
 function go(hash) {
-  if (location.hash === hash) dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href }));
+  if (location.hash === hash) redraw();
   else location.hash = hash;
 }
 

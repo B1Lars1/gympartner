@@ -1,24 +1,31 @@
 // Løpetur ute: #lop for en ny, #lop-<dag> i ettertid, og #logg-<id> for en som er lagret.
 // Hun skriver distanse og tid. Tempo og fart regnes alltid ut, og lagres ikke.
 
-import { addRun, getRunDraft, getSession, getSessions, lastSaveOk, moveSession, setRunDraft, updateSession } from '../store.js';
-import { dateField, duration, h, icon, isoDay, isPastDay, num, parseNum, sheet } from '../ui.js';
+import {
+  addRun, discardRunDraft, getRunDraft, getSession, getSessions, lastSaveOk, moveSession, saveRunDraft, updateSession,
+} from '../store.js';
+import { dateField, dateFull, duration, h, icon, isoDay, isPastDay, num, parseNum, redraw, sheet, toast } from '../ui.js';
 import { confetti } from '../confetti.js';
 import { pace, readRun, speed, speedText } from '../pace.js';
 import { PER_WEEK, weekDays } from '../week.js';
-import { backLink, dayOf, noteField, notSaved, removeSession, saveWarning } from './workout.js';
+import { backLink, noteField, notSaved, removeSession, saveWarning, wayBack } from './workout.js';
 
 const typedOf = ({ km, sec }) => ({
   km: num(km).replace(/\s/g, ''), h: sec >= 3600 ? String(Math.floor(sec / 3600)) : '', m: String(Math.floor(sec / 60) % 60), s: String(sec % 60).padStart(2, '0'),
 });
+
+const hashOf = (date) => (isPastDay(date) ? `#lop-${date}` : '#lop');
+/** Trolig en skrivefeil, som 52 for 5,2. */
+const isOdd = (run) => speed(run) > 25 || speed(run) < 2;
 
 /** Feltene, og linja med tempo og fart. typed endres mens hun skriver. */
 function runFields(typed, oninput) {
   const result = h('p', { class: 'run-result num', role: 'status' });
   const sync = () => {
     const run = readRun(typed);
-    const odd = run && (speed(run) > 25 || speed(run) < 2);
-    result.textContent = run ? `${pace(run)} · ${speedText(run)} km/t${odd ? '. Stemmer tallene?' : ''}` : 'Tempo og fart regnes ut for deg';
+    const odd = Boolean(run) && isOdd(run);
+    result.classList.toggle('is-odd', odd);
+    result.textContent = run ? `${odd ? 'Stemmer tallene? ' : ''}${pace(run)} · ${speedText(run)} km/t` : 'Tempo og fart regnes ut for deg';
   };
   const field = (key, label, unit, maxlength) => h('label', { class: 'run-field' },
     h('input', {
@@ -38,27 +45,38 @@ const head = (sub) => h('header', { class: 'page-head' }, h('h1', {}, 'Løpetur'
 
 export function runPage(root, day) {
   const today = isoDay(Date.now());
-  if (day && !isPastDay(day)) { location.replace('#lop'); return; }
+  if (day && !isPastDay(day)) { location.replace('#lop'); return undefined; }
   const date = day ?? today;
-  const draft = getRunDraft();
-  // Det hun rakk å skrive, står der hvis hun var innom en annen app. Dagen etter begynner hun på nytt.
-  const typed = draft?.typed === today && draft.date === date ? draft : { typed: today, date, km: '', h: '', m: '', s: '', note: '' };
+  // Det hun rakk å skrive, står der når hun har vært innom en annen app.
+  const typed = getRunDraft(date) ?? { date, km: '', h: '', m: '', s: '', note: '' };
   const warning = saveWarning();
-  const keep = () => warning.report(setRunDraft(typed));
-  const fields = runFields(typed, () => { missing.textContent = ''; keep(); });
+  const discard = h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: () => {
+    const backup = structuredClone(typed);
+    discardRunDraft(typed.date);
+    location.replace('#hjem');
+    toast('Løpeturen er forkastet', { label: 'Angre', onclick: () => { saveRunDraft(backup); location.hash = hashOf(backup.date); } });
+  } }, 'Forkast løpeturen');
+  const keep = () => { warning.report(saveRunDraft(typed)); sync(); };
+  const sync = () => { discard.hidden = !getRunDraft(typed.date); };
   const missing = h('p', { class: 'run-missing', role: 'alert' });
-  let saved = false;
+  const fields = runFields(typed, () => { missing.textContent = ''; keep(); });
+  let saving = false;
 
   async function save() {
-    if (saved) return;
+    if (saving) return;
     const run = readRun(typed);
     if (!run) {
       missing.textContent = parseNum(typed.km) ? 'Skriv inn hvor lang tid du brukte.' : 'Skriv inn hvor langt du løp.';
       fields.focus();
       return;
     }
-    saved = true;
+    saving = true;
     document.activeElement?.blur();
+    if (isOdd(run) && !await sheet({
+      title: `Stemmer ${num(run.km)} km på ${duration(run.sec)}?`,
+      body: `Det blir ${speedText(run)} km/t.`,
+      actions: [{ label: 'Rett tallene', kind: 'primary' }, { label: 'Lagre likevel', value: true, kind: 'plain' }],
+    })) { saving = false; return; }
     const before = getSessions().flatMap((s) => s.run ?? []);
     const session = addRun({ ...run, date: typed.date, note: typed.note });
     const here = location.hash;
@@ -72,13 +90,23 @@ export function runPage(root, day) {
     warning.el,
     fields.el,
     h('section', { class: 'section' }, dateField(date, (d) => {
+      discardRunDraft(typed.date);
       typed.date = d;
-      history.replaceState(history.state, '', d === today ? '#lop' : `#lop-${d}`);
+      history.replaceState(history.state, '', hashOf(d));
       keep();
     })),
     noteField(typed, keep),
     h('footer', { class: 'wo-end' }, missing,
-      h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: save }, 'Lagre løpeturen')));
+      h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: save }, 'Lagre løpeturen'), discard));
+  sync();
+
+  // Har appen ligget åpen til en ny dag, gjelder siden i dag. Det hun alt har skrevet, hører til dagen hun skrev det.
+  const wake = () => {
+    if (document.hidden || saving || typed.date !== today || today === isoDay(Date.now())) return;
+    if (getRunDraft(today)) location.replace(hashOf(today)); else redraw();
+  };
+  document.addEventListener('visibilitychange', wake);
+  return () => document.removeEventListener('visibilitychange', wake);
 }
 
 /** Resolver med siden hun skal til. */
@@ -92,7 +120,7 @@ function showSummary({ startedAt, run }, before) {
   return sheet({
     title: 'Bra løpt',
     body: [
-      h('p', { class: 'num' }, `${num(run.km)} km på ${duration(run.sec)} er lagret.`),
+      h('p', { class: 'num' }, `${num(run.km)} km på ${duration(run.sec)} er lagret${isoDay(startedAt) === isoDay(Date.now()) ? '' : ` på ${dateFull(startedAt).toLowerCase()}`}.`),
       goal && h('p', { class: 'wo-goal' }, 'Ukas tredje økt. Målet er nådd.'),
       h('dl', { class: 'wo-totals' }, stat(duration(run.sec / run.km), 'per km', 'Tempo'), stat(speedText(run), 'km/t', 'Snittfart')),
       best && best.map((text) => h('p', { class: 'run-best' }, text)),
@@ -114,17 +142,18 @@ export function savedRunPage(root, id) {
   const session = getSession(id);
   const typed = typedOf(session.run);
   const warning = saveWarning();
-  const sub = h('p', { class: 'sub' }, dayOf(session));
+  const back = wayBack();
+  const sub = h('p', { class: 'sub' }, dateFull(session.startedAt));
   const missing = h('p', { class: 'run-missing', role: 'alert' });
   const changed = () => {
     const run = readRun(typed);
     missing.textContent = run ? '' : 'Fyll ut både distanse og tid, så lagres endringen.';
     if (run) session.run = run;
     warning.report(updateSession(session));
-    sub.textContent = dayOf(session);
+    sub.textContent = dateFull(session.startedAt);
   };
   root.append(
-    backLink('#statistikk', 'Statistikk'),
+    backLink(...back),
     head(sub),
     warning.el,
     runFields(typed, changed).el,
@@ -133,5 +162,5 @@ export function savedRunPage(root, id) {
     noteField(session, changed),
     h('footer', { class: 'wo-end' },
       h('p', { class: 'muted' }, 'Endringer lagres med en gang.'),
-      h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: () => removeSession(session) }, icon('trash'), 'Slett løpeturen')));
+      h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: () => removeSession(session, back[0]) }, icon('trash'), 'Slett løpeturen')));
 }

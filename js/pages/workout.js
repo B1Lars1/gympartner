@@ -6,7 +6,7 @@
 // tilbake. Har hun ikke gjort noe på øvelsen, flyttes den helt ut, til draft.stash. I en sirkel må alle ha like
 // mange runder, så der merkes rundene en øvelse ikke skal ha, med `skip` i stedet.
 
-import { clock, dateField, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, num, parseNum, sheet, toast, upper } from '../ui.js';
+import { cameFrom, clock, dateField, dateFull, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, num, parseNum, redraw, sheet, toast } from '../ui.js';
 import { FREE_WORKOUT } from '../data/program.js';
 import { totalSec } from '../data/presets.js';
 import { pickAlternative, pickExercise, showHowTo } from '../exercise-sheets.js';
@@ -333,7 +333,7 @@ function renderWorkout(root, key, mount) {
     const empty = !draft.entries.length;
     count.textContent = sets.length ? `${done} av ${sets.length} gjort` : ''; // bare det frivillige igjen
     fill.style.inlineSize = `${(done / (sets.length || 1)) * 100}%`;
-    sub.textContent = date ? `${upper(dateLong(draft.startedAt))}. ${empty ? 'Legg til øvelsene du gjorde.' : 'Rett tallene og huk av det du gjorde.'}`
+    sub.textContent = date ? `${dateFull(draft.startedAt)}. ${empty ? 'Legg til øvelsene du gjorde.' : 'Rett tallene og huk av det du gjorde.'}`
       : empty ? 'Legg til øvelsene etter hvert som du gjør dem.'
       : previous ? `Sist gjort ${dateRelative(previous.startedAt)}`
         : isFree ? '' : draft.parts.some((p) => p.plan) ? 'Velg et program. Styrken etterpå er frivillig.' : 'Skriv inn tallene dine og huk av hvert sett. Neste gang er de fylt ut på forhånd.';
@@ -583,7 +583,7 @@ function renderWorkout(root, key, mount) {
       .filter((it) => it.sets.length);
     const noneDone = !all.some((it) => it.sets.some((s) => s.done));
     if (noneDone || left.some((it) => it.ex.type !== 'check')) {
-      const choice = await askAboutUnchecked(left, noneDone, date);
+      const choice = await askAboutUnchecked(left, noneDone, date && { bonus: !all.every(counts) });
       if (!choice) return;
       if (choice === 'all') left.forEach((it) => it.sets.forEach((s) => { s.done = true; }));
     }
@@ -640,11 +640,12 @@ export const notSaved = () => sheet({
 const pageTitle = (name, title) => [
   title && title !== name && h('p', { class: 'kicker' }, name), h('h1', {}, title || name)].filter(Boolean);
 
-function askAboutUnchecked(left, noneDone, date) {
-  if (noneDone && date) {
+/** late er satt når økta føres i ettertid. */
+function askAboutUnchecked(left, noneDone, late) {
+  if (noneDone && late) {
     return sheet({
       title: 'Gjorde du hele økta?',
-      body: 'Ingenting er huket av. Lagre alt slik det står, eller gå tilbake og huk av det du gjorde.',
+      body: `Ingenting er huket av. Lagre ${late.bonus ? 'økta uten det frivillige' : 'alt slik det står'}, eller gå tilbake og huk av det du gjorde.`,
       actions: [
         { label: 'Lagre hele økta', value: 'all', kind: 'primary' },
         { label: 'Gå tilbake', kind: 'plain' },
@@ -1208,16 +1209,13 @@ function newOffer({ id, ...plan }, session) {
 
 export const backLink = (href, label) => h('a', { class: 'wo-back', href }, icon('back'), label);
 
-/** «Onsdag 30. desember 2026», uten årstall når det er i år. */
-export function dayOf({ startedAt }) {
-  const year = new Date(startedAt).getFullYear();
-  return upper(dateLong(startedAt)) + (year === new Date().getFullYear() ? '' : ` ${year}`);
-}
+/** Tilbake dit hun kom fra: uka på forsiden, eller statistikken. */
+export const wayBack = () => (cameFrom() === 'hjem' ? ['#hjem', 'Trening'] : ['#statistikk', 'Statistikk']);
 
-export function removeSession(session) {
+export function removeSession(session, backTo) {
   deleteSession(session.id);
-  location.replace('#statistikk');
-  toast('Økta er slettet', { label: 'Angre', onclick: () => {
+  location.replace(backTo);
+  toast(session.run ? 'Løpeturen er slettet' : 'Økta er slettet', { label: 'Angre', onclick: () => {
     restoreSession(session);
     location.hash = `#logg-${session.id}`;
   } });
@@ -1232,6 +1230,7 @@ export function sessionPage(root, sessionId) {
     return undefined;
   }
 
+  const back = wayBack();
   // Øvelser uten sett blir stående til hun går ut, så hun kan angre, men lagres ikke.
   const entries = [...session.entries];
   const opened = new Set();
@@ -1246,7 +1245,7 @@ export function sessionPage(root, sessionId) {
     list.append(row.el);
   }
   function sync() {
-    sub.textContent = facts(dayOf(session), session.timer && clock(session.timer.sec));
+    sub.textContent = facts(dateFull(session.startedAt), session.timer && clock(session.timer.sec));
     list.hidden = !rows.length;
     rows.forEach((r) => r.sync());
   }
@@ -1268,7 +1267,7 @@ export function sessionPage(root, sessionId) {
   }
   entries.forEach(show);
   root.append(
-    backLink('#statistikk', 'Statistikk'),
+    backLink(...back),
     h('header', { class: 'page-head' }, pageTitle(session.name, session.title), sub),
     warning.el,
     list,
@@ -1277,13 +1276,13 @@ export function sessionPage(root, sessionId) {
     noteField(session, changed),
     h('footer', { class: 'wo-end' },
       h('p', { class: 'muted' }, 'Endringer lagres med en gang.'),
-      h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: () => removeSession(session) }, icon('trash'), 'Slett økta')),
+      h('button', { type: 'button', class: 'btn btn-danger btn-block', onclick: () => removeSession(session, back[0]) }, icon('trash'), 'Slett økta')),
   );
   sync();
   // Timeren kan føre intervallene på økta mens siden er åpen. Tegn den da på nytt, så de ikke skrives over.
   const unsubscribe = subscribe(() => {
     const saved = getSession(session.id);
-    if (saved && JSON.stringify(saved) !== JSON.stringify(session)) dispatchEvent(new HashChangeEvent('hashchange'));
+    if (saved && JSON.stringify(saved) !== JSON.stringify(session)) redraw();
   });
   return () => {
     unsubscribe();

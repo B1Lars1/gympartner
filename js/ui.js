@@ -47,9 +47,16 @@ export function icon(name) {
   return t.content.firstChild;
 }
 
+// Siden hun kom fra, uten #. Lytteren her står før app.js sin, så den er oppdatert når siden tegnes.
+let from = '';
+export const cameFrom = () => from;
+/** Tegner siden hun står på, på nytt. */
+export const redraw = () => dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href }));
+
 // Hvert åpne ark har sitt eget steg i historikken, { sheet: antall åpne ark }, så et sveip tilbake lukker det øverste
 // arket i stedet for å forlate siden. Lukkes arket på en annen måte, går vi tilbake ett steg selv.
 const sheets = []; // åpne ark, nederste først
+let closed = -1000; // da det siste arket ble lukket
 let waiting = []; // lukkede ark som ikke kan svare før historikken er på plass
 let leaving = 0; // tidsur mens vi venter på at history.go skal virke
 
@@ -72,6 +79,9 @@ function settle() {
 }
 
 if (globalThis.history) {
+  addEventListener('hashchange', (e) => { if (e.oldURL !== e.newURL) from = e.oldURL.split('#')[1] ?? ''; });
+  // Det andre trykket på knappen som lukket et ark, skal ikke treffe siden som kommer fram under.
+  document.addEventListener('click', (e) => { if (e.isTrusted && performance.now() - closed < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   addEventListener('popstate', () => {
     clearTimeout(leaving);
     if (!leaving) closeAbove(level());
@@ -107,6 +117,7 @@ export function sheet({ title, body, actions = [], onopen }) {
     dlg.addEventListener('click', (e) => { if (performance.now() - opened < 350) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     dlg.addEventListener('click', (e) => { if (e.target === dlg && outside(dlg, e)) dlg.close(); });
     dlg.addEventListener('close', () => {
+      closed = performance.now();
       dlg.remove();
       if (sheets.includes(dlg)) sheets.splice(sheets.indexOf(dlg), 1);
       waiting.push(() => resolve(result));
@@ -212,6 +223,11 @@ const df = (opts) => { const f = new Intl.DateTimeFormat('nb-NO', opts); return 
 export const dateShort = df({ day: 'numeric', month: 'short' });
 export const dateLong = df({ weekday: 'long', day: 'numeric', month: 'long' });
 export const upper = (text) => text[0].toUpperCase() + text.slice(1);
+/** «Onsdag 30. desember 2026», uten årstall når det er i år. */
+export function dateFull(date) {
+  const year = new Date(date).getFullYear();
+  return upper(dateLong(date)) + (year === new Date().getFullYear() ? '' : ` ${year}`);
+}
 
 /** «i dag», «i går», «for 3 dager siden», ellers «12. mars» */
 export function dateRelative(d) {

@@ -4,7 +4,7 @@ import {
   checkBackup, exportData, getExercise, getSessions, getSettings, getWorkout, getWorkouts, importData, isLogged, mondayOf, setSettings,
 } from '../store.js';
 import { GROUPS, LIBRARY } from '../data/exercises.js';
-import { h, icon, sheet, toast, num, clock, dateShort, duration, setText, upper } from '../ui.js';
+import { cameFrom, h, icon, sheet, toast, num, clock, dateShort, duration, setText, upper } from '../ui.js';
 import { pace, runText, speed, speedText } from '../pace.js';
 import { PER_WEEK, addDays, weekNumber, weekView } from '../week.js';
 
@@ -123,9 +123,10 @@ export const runPoints = (sessions, measure) => sessions.filter((s) => s.run)
 
 export function runSummary(sessions, now = new Date()) {
   const runs = runPoints(sessions, 'km');
-  const sum = (list) => Math.round(list.reduce((total, p) => total + p.value, 0) * 10) / 10;
+  const round = (km) => Math.round(km * 10) / 10;
+  const sum = (list) => round(list.reduce((total, p) => total + p.value, 0));
   const inMonth = (p) => { const d = new Date(p.startedAt); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); };
-  return { total: sum(runs), month: sum(runs.filter(inMonth)), longest: Math.max(0, ...runs.map((p) => p.value)) };
+  return { total: sum(runs), month: sum(runs.filter(inMonth)), longest: round(Math.max(0, ...runs.map((p) => p.value))) };
 }
 
 const difference = (points) => Math.round((points.at(-1).value - points[0].value) * 100) / 100;
@@ -345,10 +346,6 @@ function sparkline(points) {
 // Valgene huskes når hun går til en økt og tilbake igjen.
 const defaults = { run: 'speed', exercise: null, workout: null, measure: 'kg', shown: HISTORY_STEP, scroll: 0 };
 const view = { ...defaults };
-
-// Siden hun kom fra. Lytteren må stå før app.js sin, så den er oppdatert når siden tegnes.
-let from = '';
-addEventListener('hashchange', (e) => { from = e.oldURL; });
 
 const section = (title, sub, ...children) => h('section', { class: 'section' },
   h('div', { class: 'section-head' }, h('h2', {}, title), sub && h('p', {}, sub)), children);
@@ -658,7 +655,7 @@ export function statsPage(root) {
   };
   document.addEventListener('visibilitychange', wake);
   // app.js ruller til toppen etter at siden er tegnet, så plassen hentes tilbake like før neste bilde.
-  if (from.includes('#logg-')) requestAnimationFrame(() => window.scrollTo(0, view.scroll));
+  if (cameFrom().startsWith('logg-')) requestAnimationFrame(() => window.scrollTo(0, view.scroll));
   return () => {
     view.scroll = window.scrollY;
     document.removeEventListener('visibilitychange', wake);
