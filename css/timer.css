@@ -76,13 +76,6 @@
 .sound-test { margin-right: -20px; }
 .sound .segmented button { padding: 0 4px; }
 .sound-text { margin-top: 12px; color: var(--ink-2); font-size: .9375rem; text-wrap: pretty; }
-.sound-help { min-height: 44px; margin: 4px 0 0 -20px; font-size: .9375rem; }
-.sound-guide, .sound-answer { display: grid; gap: 12px; }
-.sound-answer:not(.is-ready) { visibility: hidden; } /* plassen er satt av, så «Spill signalene» ikke flytter seg */
-.sound-guide { margin-top: 12px; }
-.sound-guide .sound-step { color: var(--gold); font-weight: 500; }
-.sound-guide .btn-primary { margin-top: 8px; }
-.sound-question { margin-top: 12px; color: var(--ink); font-size: 1.1875rem; }
 .sound-remind { display: flex; gap: 14px; margin-top: 14px; padding: 14px 0; border-block: 1px solid var(--line); font-size: .9375rem; }
 .sound-remind > svg { flex: none; width: 24px; height: 24px; margin-top: 1px; color: var(--gold); }
 .sound-remind p { color: var(--ink-2); text-wrap: pretty; }

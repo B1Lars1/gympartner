@@ -98,7 +98,7 @@ test('signaler: svar med en gang hun trykker start, nedtelling de tre siste seku
   assert.deepEqual(cuesIn(plan, 0, 20), [[.25, 'start'], [17, 'tick'], [18, 'tick'], [19, 'tick']]);
   assert.deepEqual(cuesIn(plan, 20, 30), [[0, 'go'], [7, 'tick'], [8, 'tick'], [9, 'tick']]);
   assert.deepEqual(cuesIn(plan, 30, 35), [[0, 'ease'], [2, 'tick'], [3, 'tick'], [4, 'tick']]);
-  assert.deepEqual(cueList(plan).at(-1), { at: plan.end, type: 'finish', say: 'Ferdig. Godt jobbet' });
+  assert.deepEqual(cueList(plan).at(-1), { at: plan.end, type: 'finish' });
 });
 
 test('ringeklokka hører til de lange pausene og nedtrappingen', () => {
@@ -301,48 +301,6 @@ test('med musikk ber appen aldri om noe som kan stanse musikken', (t) => {
   run.stop();
   assert.equal(session.at(-1), 'ambient');
   assert.ok(!since(whole('mix')).includes('playback'));
-  // Lydsporet kan også spille oppå. Da må det aldri be om å få være alene.
-  assert.deepEqual(since(() => { run.start(make(), { sound: 'mix', via: 'track' }); }), ['ambient']);
-  assert.ok(track);
-  track.dispatchEvent(new Event('error'));
-  run.stop();
-  assert.ok(!session.includes('playback'));
-});
-
-test('stemmen sier det signalene ellers forteller, og ingenting mens økta står', (t) => {
-  t.mock.timers.enable(TIMERS);
-  const said = [];
-  const pass = (ms) => { for (let i = 0; i < ms; i += 10) t.mock.timers.tick(10); };
-  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-  globalThis.speechSynthesis = { speak: (u) => { if (u.volume) said.push([Math.round((Date.now() - 1e12) / 1000), u.text]); }, cancel() {} };
-  const run = new Run();
-  run.start(make({ warmup: 5, cycles: [{ sets: 1, high: 5, low: 0 }] }), { sound: 'mix', via: 'voice' });
-  pass(3500);
-  run.pause();
-  assert.deepEqual(said.splice(0), [[0, 'Da starter vi'], [2, '3'], [3, '2']]);
-  pass(10_000);
-  assert.deepEqual(said, []);
-  run.resume();
-  pass(8000);
-  assert.deepEqual(said.map(([, text]) => text), ['1', 'Hardt', '3', '2', '1', 'Ferdig. Godt jobbet']);
-  run.clear();
-  said.length = 0;
-  run.start(make({ warmup: 20, cycles: [{ sets: 1, high: 20, low: 0 }] }), { sound: 'mix', via: 'voice' });
-  pass(1000);
-  run.next();
-  pass(1000);
-  assert.deepEqual(said.map(([, text]) => text), ['Da starter vi', 'Hardt'], 'navnet på det hun hoppet til');
-  run.prev();
-  run.pause();
-  said.length = 0;
-  run.next();
-  pass(3000);
-  assert.deepEqual(said, [], 'stille i pausen');
-  run.resume();
-  pass(1000);
-  assert.deepEqual(said.map(([, text]) => text), ['Hardt']);
-  run.clear();
-  delete globalThis.speechSynthesis;
 });
 
 test('ringeklokka klinger ut før neste signal, også i prøven', (t) => {

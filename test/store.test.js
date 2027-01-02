@@ -253,7 +253,7 @@ test('data fra versjon 1 følger med, også en påbegynt økt', async () => {
   assert.equal(entryIn(draft, 'oppvarming').sets[0].done, true);
   assert.equal(entryIn(draft, 'intervaller'), undefined);
   assert.deepEqual(entryIn(s.getDraft('okt2'), 'bicepscurl').sets.map((x) => [x.kg, x.done]), [[8, true], [8, false], [8, false]]);
-  assert.deepEqual(s.getSettings(), { sound: 'mix', via: 'ambient', lastBackup: null });
+  assert.deepEqual(s.getSettings(), { sound: 'mix', lastBackup: null });
   assert.deepEqual(s.getTimers().map((t) => t.name), ['Mandag 8'], 'bare den hun har endret selv');
   assert.equal(s.importData(JSON.stringify({ app: 'gympartner', ...old })), 1, 'gamle sikkerhetskopier kan hentes inn');
   s.setSettings({});
@@ -364,6 +364,6 @@ test('versjon 3: ukedagene og ukeplanen er borte, og alt annet er som før', asy
   assert.deepEqual(w.parts[0].items.map((x) => x.tip), ['Bruk gjerne litt lettere vekt hvis beina er slitne', 'Mandag er best'], 'bare det appen skrev');
   const d = s.getDraft('okt3');
   assert.deepEqual([d.day, d.note, d.entries[0].sets[0].kg, d.entries[0].sets[0].done], [undefined, 'n', 40, true]);
-  assert.deepEqual(s.getSettings(), { sound: 'mix', via: 'ambient', lastBackup: null });
+  assert.deepEqual(s.getSettings(), { sound: 'mix', lastBackup: null });
   assert.deepEqual(s.getSessions().length, before.sessions.length);
 });

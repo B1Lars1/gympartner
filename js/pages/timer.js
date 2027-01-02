@@ -8,7 +8,7 @@ import {
   addIntervalSession, currentDraft, deleteTimer, getDraft, getExercise, getSettings, getTimer, getTimers, getWorkout, getWorkouts,
   lastSaveOk, markDraftDone, saveTimer, setSettings,
 } from '../store.js';
-import { playDemo, ways } from '../timer/audio.js';
+import { playDemo } from '../timer/audio.js';
 import { copyTimer, editorView, openEditor, pauseRows, timeline } from '../timer/editor.js';
 import { cueList, describe, phaseName, run, secText, timerForDraft, wordsFor } from '../timer/engine.js';
 import { clock, h, icon, sheet, toast } from '../ui.js';
@@ -128,7 +128,7 @@ function readyView(root, timerId, workoutId) {
         document.querySelector('.toast')?.remove();
         registered = null;
         link = draft && { workoutId, draftId: draft.id, name: draft.name, ...linkedSets(draft, fitted, timer) };
-        run.start(timer, { sound: soundMode(), via: getSettings().via });
+        run.start(timer, { sound: soundMode() });
         if (run.sound === 'mix') hintFor(10, 'Hørte du signalet? Hvis ikke: skru av lydløs.');
         go(location.hash);
       },
@@ -202,11 +202,9 @@ function soundPicker() {
     endDemo = playDemo(sound, {
       onend: () => { endDemo = null; label(); },
       onfail: () => remind(LIMITED),
-      via: getSettings().via,
     });
     label();
   });
-  const help = h('button', { type: 'button', class: 'btn btn-plain sound-help', onclick: async () => { stopDemo(); show(await soundHelp()); } }, 'Stopper musikken?');
   const buttons = Object.entries(SOUNDS).map(([id, { name }]) => h('button', {
     type: 'button',
     onclick: () => { stopDemo(); setSettings({ sound: id }); show(id); },
@@ -216,65 +214,13 @@ function soundPicker() {
     buttons.forEach((b) => b.setAttribute('aria-pressed', b.dataset.sound === id));
     text.textContent = SOUNDS[id].text;
     remind(SOUNDS[id].remind);
-    help.hidden = id !== 'mix';
   };
   label();
   show(soundMode());
   return h('section', { class: 'sound' },
     h('div', { class: 'sound-head' }, h('h2', {}, 'Lyd'), test),
     h('div', { class: 'segmented', role: 'group', 'aria-label': 'Lyd' }, buttons),
-    text, help, reminder);
-}
-
-/** Lydveiviseren: prøver veiene til hun finner en der musikken fortsetter. Returnerer lydvalget hun endte med. */
-async function soundHelp() {
-  const list = ways();
-  const body = h('div', { class: 'sound-guide' });
-  let stop = null;
-  const hush = () => { stop?.(); stop = null; };
-  const save = (settings, message) => {
-    hush();
-    setSettings(settings);
-    body.closest('dialog').close();
-    toast(message);
-  };
-  // Knappene skifter når hun trykker. Det andre trykket i et dobbelttrykk skal ikke svare for henne.
-  let changedAt = 0;
-  const button = (label, kind, onclick) => h('button', { type: 'button', class: `btn btn-block ${kind}`, onclick: () => {
-    if (performance.now() - changedAt < 450) return;
-    changedAt = performance.now();
-    onclick();
-  } }, label);
-
-  const attempt = (i) => {
-    const play = button('Spill signalene', 'btn-primary', () => {
-      if (stop) { hush(); return; }
-      answer.classList.add('is-ready');
-      stop = playDemo('mix', { via: list[i], onfail() {}, onend: () => { stop = null; play.textContent = 'Spill igjen'; } });
-      play.textContent = 'Stopp';
-    });
-    const answer = h('div', { class: 'sound-answer' },
-      h('p', { class: 'sound-question' }, 'Fortsatte musikken, og hørte du signalene?'),
-      button('Ja, bruk denne', 'btn-outline', () => save({ sound: 'mix', via: list[i] }, 'Lyden er stilt inn')),
-      button('Nei', 'btn-outline', () => { hush(); if (list[i + 1]) attempt(i + 1); else giveUp(); }));
-    body.replaceChildren(
-      h('p', { class: 'sound-step', role: 'status' }, `Forsøk ${i + 1} av ${list.length}`),
-      h('p', {}, i ? 'Sett på musikken igjen hvis den stoppet, og kom tilbake hit.' : 'Skru av lydløs, sett på musikk og kom tilbake hit.'),
-      ...(list[i] === 'voice' ? [h('p', {}, 'Nå er det en stemme som teller ned og sier hva du skal gjøre.')] : []),
-      play, answer);
-  };
-  const giveUp = () => {
-    const version = navigator.userAgent.match(/Version\/([\d.]+)/)?.[1] ?? navigator.userAgent.match(/OS ([\d_]+)/)?.[1].replaceAll('_', '.');
-    body.replaceChildren(
-      h('p', {}, 'Ingen av dem virket på denne telefonen. «Uten musikk» gir signaler du alltid hører, men da stopper musikken.'),
-      h('p', { class: 'sound-step' }, `Ta et skjermbilde og si fra: 0 av ${list.length} virket${version ? `, Safari ${version}` : ''}.`),
-      button('Bruk «Uten musikk»', 'btn-primary', () => save({ sound: 'always' }, 'Lyden er satt til «Uten musikk»')),
-      button('Prøv på nytt', 'btn-outline', () => attempt(0)));
-  };
-  attempt(0);
-  await sheet({ title: 'Finn lyden som virker', body });
-  hush();
-  return soundMode();
+    text, reminder);
 }
 
 async function moreSheet(timer, workoutId) {

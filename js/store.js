@@ -25,7 +25,7 @@ const empty = () => ({
   workouts: null, // null = WORKOUTS uendret
   exercises: [], // øvelser hun har laget selv
   timers: null, // null = PRESETS uendret
-  settings: { sound: 'mix', via: 'ambient', lastBackup: null }, // via: se audio.js
+  settings: { sound: 'mix', lastBackup: null },
 });
 
 const clone = (x) => structuredClone(x);
@@ -435,13 +435,6 @@ export function nextWorkoutId() {
   const ids = getWorkouts().map((w) => w.id);
   const last = getSessions().find((s) => ids.includes(s.workoutId));
   return ids[(ids.indexOf(last?.workoutId) + 1) % ids.length] ?? null;
-}
-
-/** Alle registreringer av en øvelse, eldste først: [{ sessionId, workoutId, startedAt, sets }] */
-export function exerciseHistory(exerciseId) {
-  return getSessions().reverse().flatMap((s) => s.entries
-    .filter((e) => e.exerciseId === exerciseId && e.sets.length)
-    .map((e) => ({ sessionId: s.id, workoutId: s.workoutId, startedAt: s.startedAt, sets: e.sets })));
 }
 
 /** Mandagen i uka datoen hører til. Statistikken teller i kalenderuker. */

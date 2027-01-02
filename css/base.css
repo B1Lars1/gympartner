@@ -142,7 +142,6 @@ svg { display: block; }
 .tabs a { position: relative; }
 .tabs a[aria-current="page"] { color: var(--brand); }
 .tabs a[aria-current="page"]::before { content: ""; position: absolute; top: -1px; left: 50%; width: 28px; height: 2px; margin-left: -14px; background: var(--gold); }
-.tabs .tab-n { height: 25px; font: 400 1.625rem/25px var(--display); }
 
 /* Økter som kjører i fullskjerm (timeren) skjuler menyen. */
 body.immersive .tabs { display: none; }

@@ -80,21 +80,20 @@ function cueFor({ kind, sec }) {
 }
 
 /**
- * Alle lydsignalene: [{ at, type: 'start'|'tick'|'go'|'ease'|'bell'|'switch'|'finish', say }], uten overlapp.
- * `say` er det stemmen sier i stedet, når signalene leses opp.
+ * Alle lydsignalene: [{ at, type: 'start'|'tick'|'go'|'ease'|'bell'|'switch'|'finish' }], uten overlapp.
  * 'start' kommer idet hun trykker, så hun vet med en gang om lyden virker. Litt luft, så telefonen rekker å åpne den.
  */
 export function cueList(plan) {
-  const cues = [{ at: .25, type: 'start', say: 'Da starter vi' }];
+  const cues = [{ at: .25, type: 'start' }];
   for (const p of plan.phases) {
     const ready = p.kind === 'ready';
-    if (p.start > 0) cues.push({ at: p.start, type: cueFor(p), say: phaseName(p).split(',')[0] });
-    if (/bytt (side|bein|arm)/i.test(p.label) && p.sec >= 10) cues.push({ at: p.start + Math.floor(p.sec / 2), type: 'switch', say: 'Bytt' });
+    if (p.start > 0) cues.push({ at: p.start, type: cueFor(p) });
+    if (/bytt (side|bein|arm)/i.test(p.label) && p.sec >= 10) cues.push({ at: p.start + Math.floor(p.sec / 2), type: 'switch' });
     for (const k of [3, 2, 1]) {
-      if (p.end - k >= p.start + (ready ? 0 : 1)) cues.push({ at: p.end - k, type: 'tick', say: String(k) });
+      if (p.end - k >= p.start + (ready ? 0 : 1)) cues.push({ at: p.end - k, type: 'tick' });
     }
   }
-  cues.push({ at: plan.end, type: 'finish', say: 'Ferdig. Godt jobbet' });
+  cues.push({ at: plan.end, type: 'finish' });
   return cues;
 }
 
@@ -148,7 +147,7 @@ export class Run {
   get active() { return this.status === 'running' || this.status === 'paused'; }
 
   /** Må kalles direkte fra et trykk, ellers nekter iOS å spille lyd. */
-  start(timer, { sound, via }) {
+  start(timer, { sound }) {
     if (this.active) return;
     this.#player?.destroy();
     this.plan = buildPlan(timer);
@@ -165,7 +164,7 @@ export class Run {
       onpause: () => this.#set('paused', true), // samtale, annen app eller frakoblet hodetelefon
       onplay: () => this.#set('running', false),
       onfail: () => { this.failed = true; this.#emit(); },
-    }, via);
+    });
     this.#player.play();
     this.#emit();
   }

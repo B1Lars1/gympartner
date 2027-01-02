@@ -80,8 +80,8 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 
 - «Med musikk» skal aldri be om `audioSession` av typen `playback`. Da stopper musikken. «Uten musikk» bruker `playback` med vilje.
 - En nettside kan ikke lese lydløsbryteren, dempe musikk fra andre apper eller spille oppå dem med låst skjerm. Det siste krever en App Store-app.
-- **Bekreftet på telefonen hennes med versjon v5:** signalene høres mens Spotify spiller, så lenge lydløs er av. Ikke endre hvordan lyden spilles uten en god grunn, og få det i så fall bekreftet på telefonen på nytt.
-- To tidligere rettinger av `audioSession` holdt ikke. Derfor har appen veiviseren «Stopper musikken?», som prøver fire veier (`via` i `js/timer/audio.js`) og husker den hun svarer ja på. Vi vet ikke hvilken vei hun bruker, så alle fire må bestå. Uten eget valg brukes `ambient`.
+- **Bekreftet på telefonen hennes:** signalene høres mens Spotify spiller, så lenge lydløs er av. Det som virker, er Web Audio med `audioSession` satt på nytt til `ambient` rundt hver avspilling (`askToMix` i `js/timer/audio.js`). Ikke endre det uten god grunn, og få det i så fall bekreftet på telefonen på nytt.
+- Prøvd og forkastet: å gå tilbake til `auto` etter avspilling, og å sette `ambient` bare én gang. Begge lot Spotify stoppe. En veiviser med lydspor og talestemme som andre veier ble laget og fjernet igjen, og ligger i commit `90bb5dd` hvis lyden svikter på en ny iOS.
 
 ## Design
 
@@ -94,7 +94,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 ## Kode og testing
 
 - Vanilla ES-moduler uten byggesteg eller avhengigheter, for iOS 16.4 og nyere. Rutene står øverst i `js/app.js`. Kompakt kode med få kommentarer på norsk.
-- `npm start` gir http://localhost:8080, og `npm test` kjører testene.
+- `npm start` gir http://localhost:8080, og `npm test` kjører testene. Testene i `test/` lastes ikke av appen, men passer på dataene hennes ved oppdatering. Behold dem.
 - Playwright er installert i skymiljøet: `require('playwright')` fra en `.cjs`-fil utenfor repoet. Bruk 393×852, `isMobile`, `hasTouch` og `serviceWorkers: 'block'`, unntatt når du prøver oppdatering og bruk uten nett. Bruk `tap()` og ikke bare `click()`, og se på skjermbildene. Det som ligger utenfor repoet, forsvinner med økta.
 - Feller:
   - Innhold som flytter seg under fingeren, gjør at et dobbelttrykk treffer noe annet. Sett av plassen på forhånd, og se bort fra trykk rett etter et skifte.
@@ -104,4 +104,4 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 
 ## Åpent nå
 
-Ingen kjente feil. Det er nyttig å få vite hvilket forsøk i lydveiviseren som virket, og hvilken iOS-versjon hun har, men ingenting venter på det.
+Ingen kjente feil, og ingenting venter på svar.
