@@ -44,6 +44,7 @@
 .timer-back svg { width: 20px; height: 20px; }
 .timer-bar .icon-btn { width: 48px; height: 48px; }
 .ready-head { margin-bottom: 24px; }
+.ready-head h1 { font-size: min(2.125rem, 8.5vw); } /* «Mageøkt sirkeltrening» på én linje */
 .ready-total { margin-top: 8px; font-size: 4rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
 .ready-note { margin-top: 10px; color: var(--ink-2); }
 .ready-line .timeline { height: 56px; }
