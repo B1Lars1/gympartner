@@ -9,7 +9,7 @@
 
 .home { display: flex; flex-direction: column; min-height: calc(100dvh - var(--safe-t) - var(--tabs-h) - var(--safe-b) - 20px); margin-bottom: -32px; }
 .home .page-head { margin: 8px 0 36px; }
-.home .page-head h1 { font-size: 2.75rem; letter-spacing: -.01em; }
+.home .page-head h1 { font-size: min(2.75rem, 12vw); letter-spacing: -.01em; }
 
 .home .page-head { position: relative; padding-right: 52px; }
 .home-theme { position: absolute; top: -12px; right: -13px; width: 48px; height: 48px; }
@@ -37,7 +37,7 @@
 
 @media (max-height: 700px) {
   .home .page-head { margin: 0 0 24px; }
-  .home .page-head h1 { font-size: 2.25rem; }
+  .home .page-head h1 { font-size: min(2.25rem, 12vw); }
   .home-last, .home-first { margin-top: 20px; }
   .home-go { padding-block: 16px; }
   .home-go .btn { min-height: 52px; }

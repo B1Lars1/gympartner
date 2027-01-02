@@ -90,10 +90,16 @@ export function runPage(root, day) {
     warning.el,
     fields.el,
     h('section', { class: 'section' }, dateField(date, (d) => {
+      if (d !== typed.date && getRunDraft(d)) { // den dagen har alt en påbegynt løpetur
+        if (!getRunDraft(typed.date)) { location.replace(hashOf(d)); return true; }
+        toast('Du har alt en påbegynt løpetur den dagen');
+        return false;
+      }
       discardRunDraft(typed.date);
       typed.date = d;
       history.replaceState(history.state, '', hashOf(d));
       keep();
+      return true;
     })),
     noteField(typed, keep),
     h('footer', { class: 'wo-end' }, missing,

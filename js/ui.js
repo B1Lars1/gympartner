@@ -57,6 +57,7 @@ export const redraw = () => dispatchEvent(new HashChangeEvent('hashchange', { ol
 // arket i stedet for å forlate siden. Lukkes arket på en annen måte, går vi tilbake ett steg selv.
 const sheets = []; // åpne ark, nederste først
 let closed = -1000; // da det siste arket ble lukket
+let tap = {}; // det siste trykket hennes
 let waiting = []; // lukkede ark som ikke kan svare før historikken er på plass
 let leaving = 0; // tidsur mens vi venter på at history.go skal virke
 
@@ -81,7 +82,11 @@ function settle() {
 if (globalThis.history) {
   addEventListener('hashchange', (e) => { if (e.oldURL !== e.newURL) from = e.oldURL.split('#')[1] ?? ''; });
   // Det andre trykket på knappen som lukket et ark, skal ikke treffe siden som kommer fram under.
-  document.addEventListener('click', (e) => { if (e.isTrusted && performance.now() - closed < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    const same = Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) < 40;
+    if (same && performance.now() - closed < 500) { e.preventDefault(); e.stopImmediatePropagation(); } else tap = e;
+  }, true);
   addEventListener('popstate', () => {
     clearTimeout(leaving);
     if (!leaving) closeAbove(level());
@@ -158,7 +163,7 @@ function outside(el, e) {
   return e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right;
 }
 
-/** Datofelt uten framtid. onpick(dag) kalles med «2026-12-30». */
+/** Datofelt uten framtid. onpick(dag) kalles med «2026-12-30», og kan si nei med false. */
 export function dateField(value, onpick) {
   let day = value;
   return h('div', {},
@@ -172,8 +177,7 @@ export function dateField(value, onpick) {
           if (future) toast('Datoen kan ikke være fram i tid');
           return;
         }
-        day = e.target.value;
-        onpick(day);
+        if (onpick(e.target.value) === false) e.target.value = day; else day = e.target.value;
       },
     }));
 }

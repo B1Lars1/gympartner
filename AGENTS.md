@@ -101,7 +101,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 - Playwright er installert i skymiljøet: `require('playwright')` fra en `.cjs`-fil utenfor repoet. Bruk 393×852, `isMobile`, `hasTouch` og `serviceWorkers: 'block'`, unntatt når du prøver oppdatering og bruk uten nett. Bruk `tap()` og ikke bare `click()`, og se på skjermbildene. Det som ligger utenfor repoet, forsvinner med økta.
 - Feller:
   - Innhold som flytter seg under fingeren, gjør at et dobbelttrykk treffer noe annet. Sett av plassen på forhånd, og se bort fra trykk rett etter et skifte.
-  - Et dobbelttrykk på knappen som lukker et ark, kan treffe siden under. Derfor ser `js/ui.js` bort fra trykk i 500 ms etter at et ark er lukket. Skript må vente like lenge.
+  - Et dobbelttrykk på knappen som lukker et ark, kan treffe siden under. Derfor ser `js/ui.js` bort fra trykk på samme sted i 500 ms etter at et ark er lukket.
   - Noe som reagerer i det fingeren berører det, slår også til når hun bare ruller siden. Bruk trykk eller tydelig drag sidelengs, og prøv rulling med fingeren på elementet.
   - Testdataene har mange uker med økter, men hun har få. Prøv også med bare noen dager, og helt tomt.
   - `replaceChildren` skriver ut `false` som tekst. Det gjør ikke `h()` i `js/ui.js`.
