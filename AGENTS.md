@@ -12,6 +12,7 @@ Oppdater filen i samme runde som du lærer noe en ny koordinator trenger, uten �
 - en felle du gikk i, og hvordan den unngås
 - svar på noe under «Åpent nå»
 
+Claude Code leser `AGENTS.md` av seg selv. Ikke lag en `CLAUDE.md`, for da leses den i stedet for denne filen.
 Rett eller slett det som ikke stemmer lenger, i stedet for å legge til på slutten. Historikken står i git og det koden selv viser, hører ikke hjemme her.
 **Repoet er offentlig.** Skriv aldri navn, e-post, treningsdata eller annet privat i filer, commits eller testdata.
 
