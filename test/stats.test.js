@@ -111,13 +111,13 @@ test('mål: kg, bare kroppsvekt og tid', () => {
   assert.deepEqual(stats.measuresFor(store.getExercise('planke'), []), ['sec']);
   assert.deepEqual(stats.pointsFor('utfall', bodyweight, 'reps').map((p) => p.value), [12]);
   assert.deepEqual(stats.pointsFor('utfall', mixed, 'kg').map((p) => p.value), [8]); // uten vekt utelates
-  assert.deepEqual(stats.pointsFor('utfall', mixed, 'volume').map((p) => p.value), [320]); // per bein
+  assert.deepEqual(stats.pointsFor('utfall', mixed, 'volume').map((p) => p.value), [640]); // per bein, med en manual i hver hånd
   assert.deepEqual(stats.pointsFor('planke', [{ sets: entry('planke', [null, null, 30], [null, null, 45]).sets }], 'sec').map((p) => p.value), [45]);
 });
 
 test('sett og kg per økt teller ikke oppvarming', () => {
   const s = session('a', 'okt1', at(2027, 1, 4), [entry('oppvarming', [null, null]), entry('kneboy', [40, 10], [40, 10]), entry('utfall', [5, 10])]);
-  assert.deepEqual(stats.sessionTotals(s), { sets: 3, kg: 900 });
+  assert.deepEqual(stats.sessionTotals(s), { sets: 3, kg: 1000 }); // utfall: 5 kg i hver hånd, 10 på hvert bein
 });
 
 test('historikklinja sier hva hun gjorde, aldri «0 sett»', () => {
@@ -169,5 +169,6 @@ test('løpetur: tid, tempo, fart og summer', async () => {
 test('kg per hånd teller begge hendene i det hun har løftet til sammen', () => {
   const one = { startedAt: '2026-12-29T17:00:00.000Z', workoutId: 'okt2', entries: [{ exerciseId: 'bicepscurl', sets: [{ kg: 8, reps: 10, done: true }] }] };
   assert.equal(stats.sessionTotals(one).kg, 160);
-  assert.ok(['bicepscurl', 'skulderpress'].every((id) => store.getExercise(id).perHand));
+  const hands = store.getExercises().filter((e) => e.perHand).map((e) => e.id).sort();
+  assert.deepEqual(hands, ['bicepscurl', 'brystroing', 'hammercurl', 'manualpress', 'omvendt-utfall', 'rumensk-manualer', 'sidehev', 'skulderpress', 'utfall']);
 });

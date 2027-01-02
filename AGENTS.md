@@ -69,7 +69,7 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - Hver øvelse i en påbegynt økt har et kryss. Den tas ut med en gang og kan angres, men er det gjort sett på den, spør appen først.
 - Oppvarming og nedtrapping har «Endre» rett i økta, med forslag og fritekst. Det gjelder den økta, og etterpå får hun spørsmål om å ha det sånn neste gang.
 - Rekkefølgen på øktene endres nederst på redigeringssiden. Den lå på «Ny økt», men oppdragsgiveren syntes den var malplassert der.
-- Skulderpress med manualer og bicepscurl føres som «kg per hånd» (`perHand` i `data/exercises.js`). «Løftet til sammen» teller da begge hendene.
+- Øvelser med en manual i hver hånd føres som «kg per hånd» (`perHand` i `data/exercises.js`). Øvelser med én manual føres bare som «kg». «Løftet til sammen» teller da begge hendene.
 - Økt 3 **er** intervallene. Det finnes ingen egen fane for dem. Den frivillige styrken på slutten hører til alle programmene.
 - Økt 1 har ingen intervaller. Utfall telles «per bein». Tricepspress i kabel er 3 × 10.
 - «Sirkel» i økt 2: vekten føres én gang per øvelse, og rundene hukes av.

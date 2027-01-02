@@ -105,6 +105,8 @@
 @media (max-width: 340px) {
   .wo-n ~ .is-hand { flex-grow: 1.45; gap: 4px; }
   .wo-n ~ .is-hand span { font-size: .75rem; }
+  .wo-n ~ .is-hand + .is-wide { flex-grow: 1; align-items: center; gap: 4px; } /* utfall: «per hånd» og «per bein» ved siden av hverandre */
+  .wo-n ~ .is-hand + .is-wide span { width: min-content; font-size: .75rem; line-height: 1.2; }
 }
 
 .wo-check, .wo-remove { flex: none; display: grid; place-items: center end; width: 52px; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-2); }

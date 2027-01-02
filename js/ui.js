@@ -246,7 +246,7 @@ export function dateRelative(d) {
 /** Øvelser med en vekt i hver hånd føres per hånd. Hardt mellomrom, så «per hånd» aldri deles. */
 export const kgUnit = (ex) => (ex.perHand ? 'kg per\u00a0hånd' : 'kg');
 /** Hvor mange ganger et sett teller i «løftet til sammen». */
-export const timesLifted = (ex) => (ex.each || ex.perHand ? 2 : 1);
+export const timesLifted = (ex) => (ex.each ? 2 : 1) * (ex.perHand ? 2 : 1);
 
 /** Ett sett som tekst: «40 kg × 10», «10 reps», «35 sek» */
 export function setText(set) {

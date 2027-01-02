@@ -41,13 +41,13 @@ const LIST = [
   ['kneboy-egenvekt', 'Knebøy uten vekt', 'optional', 'kne', 'Uten utstyr', { tip: 'Rolig ned, kraftig opp', also: 'air squat knebøy uten vekter' }],
 
   ['rumensk-markloft', 'Rumensk markløft', 'weight', 'hofte', 'Stang', { tip: 'Kjenn strekk i baksiden av lår', also: 'romanian deadlift rdl strake markløft' }],
-  ['rumensk-manualer', 'Rumensk markløft med manualer', 'weight', 'hofte', 'Manualer', { tip: 'Før manualene tett langs beina', also: 'dumbbell romanian deadlift rdl' }],
+  ['rumensk-manualer', 'Rumensk markløft med manualer', 'weight', 'hofte', 'Manualer', { perHand: true, tip: 'Før manualene tett langs beina', also: 'dumbbell romanian deadlift rdl' }],
   ['markloft', 'Markløft', 'weight', 'hofte', 'Stang', { tip: 'Rett rygg, press fra med beina', also: 'deadlift mark' }],
   ['larcurl', 'Liggende lårcurl', 'weight', 'hofte', 'Apparat', { tip: 'Hold hoftene nede i benken', also: 'leg curl hamstring curl lårkrøll' }],
   ['rygghev', 'Rygghev', 'optional', 'hofte', 'Ryggbenk', { tip: 'Stopp når kroppen er en rett linje', also: 'back extension hyperextension ryggstrekk' }],
 
-  ['utfall', 'Utfall', 'optional', 'ettbein', 'Manualer eller uten utstyr', { each: 'bein', detail: 'Gående eller stillestående', tip: 'Kroppsvekt eller manualer', also: 'lunges lunge utfallssteg' }],
-  ['omvendt-utfall', 'Omvendt utfall', 'optional', 'ettbein', 'Manualer eller uten utstyr', { each: 'bein', tip: 'Steg bakover, mer skånsomt for knærne', also: 'reverse lunge lunges' }],
+  ['utfall', 'Utfall', 'optional', 'ettbein', 'Manualer eller uten utstyr', { perHand: true, each: 'bein', detail: 'Gående eller stillestående', tip: 'Kroppsvekt eller manualer', also: 'lunges lunge utfallssteg' }],
+  ['omvendt-utfall', 'Omvendt utfall', 'optional', 'ettbein', 'Manualer eller uten utstyr', { perHand: true, each: 'bein', tip: 'Steg bakover, mer skånsomt for knærne', also: 'reverse lunge lunges' }],
   ['bulgarsk-utfall', 'Bulgarsk utfall', 'optional', 'ettbein', 'Benk', { each: 'bein', tip: 'Bakerste fot på benken', also: 'bulgarian split squat' }],
   ['oppsteg', 'Oppsteg på kasse', 'optional', 'ettbein', 'Kasse eller benk', { each: 'bein', tip: 'Press fra med foten på kassen', also: 'step up stepup kassesteg' }],
 
@@ -59,7 +59,7 @@ const LIST = [
   ['sittende-roing', 'Sittende roing i kabel', 'weight', 'ro', 'Kabel', { tip: 'Fokus på å klemme skulderbladene', also: 'seated row cable row kabelroing' }],
   ['staende-roing', 'Stående roing på benk', 'weight', 'ro', 'Manual og benk', { each: 'arm', tip: 'Manualer', also: 'dumbbell row enarms roing manualroing' }],
   ['stangroing', 'Foroverbøyd roing med stang', 'weight', 'ro', 'Stang', { tip: 'Trekk stanga mot navlen', also: 'barbell row bent over row' }],
-  ['brystroing', 'Roing med bryststøtte', 'weight', 'ro', 'Skråbenk og manualer', { tip: 'Brystet hviler mot benken', also: 'chest supported row' }],
+  ['brystroing', 'Roing med bryststøtte', 'weight', 'ro', 'Skråbenk og manualer', { perHand: true, tip: 'Brystet hviler mot benken', also: 'chest supported row' }],
 
   ['nedtrekk', 'Nedtrekk i kabel', 'weight', 'trekk', 'Kabel', { detail: 'Lat pulldown', tip: 'Kontrollert bevegelse', also: 'pulldown lat pulldown latsdrag' }],
   ['pullups-strikk', 'Pull-ups med strikk', 'optional', 'trekk', 'Stang og strikk', { tip: 'Strikken hjelper deg opp', also: 'pullup chins chinups kroppsheving hang ups' }],
@@ -68,13 +68,13 @@ const LIST = [
 
   ['benkpress', 'Benkpress', 'optional', 'press', 'Stang og benk', { detail: 'Eller push-up', tip: 'Bruk knestøtte ved behov', also: 'bench press benk' }],
   ['pushups', 'Push-ups', 'optional', 'press', 'Uten utstyr', { tip: 'Bruk knestøtte ved behov', also: 'pushup armheving armhevninger' }],
-  ['manualpress', 'Benkpress med manualer', 'weight', 'press', 'Manualer og benk', { tip: 'Albuene litt ned fra skulderhøyde', also: 'dumbbell bench press' }],
+  ['manualpress', 'Benkpress med manualer', 'weight', 'press', 'Manualer og benk', { perHand: true, tip: 'Albuene litt ned fra skulderhøyde', also: 'dumbbell bench press' }],
   ['brystpress', 'Brystpress', 'weight', 'press', 'Apparat', { tip: 'Skuldrene ned og bak', also: 'chest press' }],
 
   ['skulderpress', 'Skulderpress med manualer', 'weight', 'skulder', 'Manualer', { perHand: true, tip: 'Sittende eller stående', also: 'shoulder press military press' }],
   ['skulderpress-apparat', 'Skulderpress i apparat', 'weight', 'skulder', 'Apparat', { tip: 'Hold ryggen inntil puten', also: 'shoulder press' }],
   ['stangpress', 'Skulderpress med stang', 'weight', 'skulder', 'Stang', { tip: 'Stram mage og sete', also: 'overhead press military press militærpress' }],
-  ['sidehev', 'Sidehev', 'weight', 'skulder', 'Manualer', { tip: 'Løft til skulderhøyde', also: 'lateral raise side raise' }],
+  ['sidehev', 'Sidehev', 'weight', 'skulder', 'Manualer', { perHand: true, tip: 'Løft til skulderhøyde', also: 'lateral raise side raise' }],
 
   ['tricepspress', 'Tricepspress i kabel', 'weight', 'triceps', 'Kabel', { tip: 'Albuer inntil kroppen', also: 'triceps pushdown pushdown' }],
   ['fransk-press', 'Fransk press', 'weight', 'triceps', 'Manual', { detail: 'Manual bak hodet', tip: 'Stående eller liggende på benk', also: 'french press skullcrusher triceps extension' }],
@@ -82,7 +82,7 @@ const LIST = [
   ['benkdips', 'Dips på benk', 'optional', 'triceps', 'Benk', { tip: 'Ryggen tett inntil benken', also: 'bench dips dip' }],
 
   ['bicepscurl', 'Bicepscurl', 'weight', 'biceps', 'Manualer', { perHand: true, tip: 'Hold ryggen rett', also: 'biceps curl krøll' }],
-  ['hammercurl', 'Hammercurl', 'weight', 'biceps', 'Manualer', { tip: 'Håndflatene mot hverandre', also: 'hammer curl' }],
+  ['hammercurl', 'Hammercurl', 'weight', 'biceps', 'Manualer', { perHand: true, tip: 'Håndflatene mot hverandre', also: 'hammer curl' }],
   ['kabelcurl', 'Bicepscurl i kabel', 'weight', 'biceps', 'Kabel', { tip: 'Albuene i ro inntil kroppen', also: 'cable curl' }],
   ['stangcurl', 'Bicepscurl med stang', 'weight', 'biceps', 'Stang', { tip: 'Ikke sving med kroppen', also: 'barbell curl' }],
 
