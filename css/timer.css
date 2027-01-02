@@ -12,11 +12,9 @@
 .timeline [data-kind="rest"] { height: 20%; }
 
 /* Mørk modus: lysere juveltoner i tidslinjen og merkene, minst 3:1 mot bakgrunnen. Øktskjermen beholder sine. */
-@media (prefers-color-scheme: dark) {
-  :is(.timeline, .ready-parts) [data-kind="high"] { --phase: #CF4A63; }
-  :is(.timeline, .ready-parts) [data-kind="low"] { --phase: #2F8A66; }
-  :is(.timeline, .ready-parts) [data-kind="cooldown"] { --phase: #4A74BA; }
-}
+[data-theme="dark"] :is(.timeline, .ready-parts) [data-kind="high"] { --phase: #CF4A63; }
+[data-theme="dark"] :is(.timeline, .ready-parts) [data-kind="low"] { --phase: #2F8A66; }
+[data-theme="dark"] :is(.timeline, .ready-parts) [data-kind="cooldown"] { --phase: #4A74BA; }
 
 /* ---------- Liste ---------- */
 

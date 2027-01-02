@@ -12,6 +12,7 @@ const FILES = [
   'css/workout.css',
   'css/timer.css',
   'css/stats.css',
+  'js/theme.js',
   'js/app.js',
   'js/store.js',
   'js/ui.js',

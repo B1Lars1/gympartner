@@ -88,6 +88,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
 ## Design
 
 - Overskrifter og navn: Gilda Display, bare vekt 400. Resten: Hanken Grotesk, 400 og 500, aldri over 600. Store tall er lette (300).
+- Hun velger lyst, mørkt eller «som telefonen» med knappen øverst på forsiden. Skriv mørke stiler med `[data-theme="dark"]`, aldri med `prefers-color-scheme`. Bare `js/theme.js` leser hva telefonen er satt til.
 - Flaskegrønn handling i lyst, champagne i mørkt. Gull er krydder: én markering per skjerm. Fargene ligger som variabler i `css/base.css`.
 - Luft og tynne linjer i stedet for bokser. Ingen skygger, piller, gradienter eller emoji. Én fylt knapp per visning.
 - Trykkflater på minst 48 px (kryssene er 44 × 52), skjermer fra 320 til 430 px uten sideveis rulling, VoiceOver-navn og redusert bevegelse. Lyst og mørkt er like viktige.

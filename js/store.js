@@ -30,7 +30,7 @@ const empty = () => ({
   workouts: null, // null = WORKOUTS uendret
   exercises: [], // øvelser hun har laget selv
   timers: null, // null = PRESETS uendret
-  settings: { sound: 'mix', lastBackup: null },
+  settings: { sound: 'mix', theme: 'auto', lastBackup: null }, // theme: se theme.js
 });
 
 const clone = (x) => structuredClone(x);

@@ -25,7 +25,7 @@ const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, var(--surface))`;
 const INK = 'var(--ink)';
 // I mørk modus må huden være lysest og klærne mørkere, ellers ser hun ut som et negativ
 const STYLE = `:where(.figure){display:block;width:100%}.figure{--tights:${mix(INK, 92)};--tights-far:${mix(INK, 52)};--top:${mix('var(--brand)', 78)};--skin:${mix('var(--gold)', 44)};--skin-far:${mix('var(--gold)', 27)};--hair:var(--tights);--muscle:${mix('var(--gold)', 78)};--muscle-skin:var(--muscle)}
-@media(prefers-color-scheme:dark){.figure{--sage:color-mix(in srgb,var(--low) 74%,var(--ink));--tights:${mix('var(--sage)', 78)};--tights-far:${mix('var(--sage)', 42)};--top:${mix(INK, 80)};--skin:${mix('color-mix(in srgb,var(--gold) 70%,var(--ink))', 86)};--skin-far:${mix('var(--gold)', 50)};--hair:${mix('var(--gold)', 40)};--muscle:var(--gold);--muscle-skin:${mix('var(--gold)', 72)}}}`;
+[data-theme="dark"] .figure{--sage:color-mix(in srgb,var(--low) 74%,var(--ink));--tights:${mix('var(--sage)', 78)};--tights-far:${mix('var(--sage)', 42)};--top:${mix(INK, 80)};--skin:${mix('color-mix(in srgb,var(--gold) 70%,var(--ink))', 86)};--skin-far:${mix('var(--gold)', 50)};--hair:${mix('var(--gold)', 40)};--muscle:var(--gold);--muscle-skin:${mix('var(--gold)', 72)}}`;
 const TONE = {
   tights: 'var(--tights)', tightsFar: 'var(--tights-far)', top: 'var(--top)', skin: 'var(--skin)', skinFar: 'var(--skin-far)',
   hair: 'var(--hair)', muscle: 'var(--muscle)', line: mix(INK, 46), pad: mix(INK, 9),

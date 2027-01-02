@@ -4,7 +4,7 @@
 @font-face { font-family: "Hanken Grotesk"; font-weight: 100 900; font-display: block; src: url("../fonts/hanken-grotesk.woff2") format("woff2"); }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* Flater og tekst */
   --bg: #F6F5F2;
@@ -49,25 +49,24 @@
   --safe-r: env(safe-area-inset-right, 0px);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0C110E;
-    --surface: #141B17;
-    --sunken: #1C2520;
-    --ink: #F1EFE9;
-    --ink-2: #B3B9B3;
-    --ink-3: #919A93;
-    --line: #29332D;
-    --brand: #D9C59B;
-    --brand-press: #C6B084;
-    --on-brand: #17140B;
-    --brand-soft: #25302A;
-    --on-brand-soft: #E6D9BC;
-    --gold: #C9B182;
-    --chart: #D2BB8A;
-    --chart-muted: #3B463F;
-    --danger: #F08C9B;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0C110E;
+  --surface: #141B17;
+  --sunken: #1C2520;
+  --ink: #F1EFE9;
+  --ink-2: #B3B9B3;
+  --ink-3: #919A93;
+  --line: #29332D;
+  --brand: #D9C59B;
+  --brand-press: #C6B084;
+  --on-brand: #17140B;
+  --brand-soft: #25302A;
+  --on-brand-soft: #E6D9BC;
+  --gold: #C9B182;
+  --chart: #D2BB8A;
+  --chart-muted: #3B463F;
+  --danger: #F08C9B;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -223,7 +222,7 @@ textarea.input { display: block; resize: none; min-height: 84px; }
 .segmented { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-m); background: var(--sunken); }
 .segmented button { flex: 1; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-s); background: transparent; color: var(--ink-2); font-weight: 500; font-size: .9375rem; }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
-@media (prefers-color-scheme: dark) { .segmented button[aria-pressed="true"] { background: #2F3B34; } }
+[data-theme="dark"] .segmented button[aria-pressed="true"] { background: #2F3B34; }
 
 /* ---------- Ark nedenfra (ui.js → sheet) ---------- */
 

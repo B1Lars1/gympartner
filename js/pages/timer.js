@@ -284,7 +284,7 @@ function runView(root) {
   root.append(screen);
   document.body.classList.add('immersive');
 
-  const themes = [...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => [meta, meta.content]);
+  const statusBar = document.querySelector('meta[name="theme-color"]');
   let frame;
   let shown = '';
 
@@ -309,8 +309,7 @@ function runView(root) {
       const at = i - (index - (run.plan.lead ? 1 : 0));
       m.style.setProperty('--done', at < 0 ? 1 : 0);
     });
-    const color = getComputedStyle(screen).getPropertyValue('--phase');
-    themes.forEach(([meta]) => { meta.content = color; });
+    statusBar.content = getComputedStyle(screen).getPropertyValue('--phase');
     draw();
   };
 
@@ -341,7 +340,8 @@ function runView(root) {
   return () => {
     unsubscribe();
     cancelAnimationFrame(frame);
-    themes.forEach(([meta, content]) => { meta.content = content; });
+    document.body.classList.remove('immersive');
+    applyTheme(); // statuslinja tilbake til vanlig farge
   };
 }
 

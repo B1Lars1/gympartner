@@ -1,8 +1,8 @@
 // Forsiden, og lista der hun velger økt.
 
 import { FREE_WORKOUT } from '../data/program.js';
-import { draftKey, getDraft, getDrafts, getExercise, getSessions, getWorkouts, mondayOf, nextWorkoutId, setWorkouts, subscribe } from '../store.js';
-import { dateField, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, noon, upper } from '../ui.js';
+import { draftKey, getDraft, getDrafts, getExercise, getSessions, getSettings, getWorkouts, mondayOf, nextWorkoutId, setSettings, setWorkouts, subscribe } from '../store.js';
+import { dateField, dateLong, dateRelative, dateShort, h, icon, isoDay, isPastDay, noon, sheet, upper } from '../ui.js';
 import { addDays, weekView } from '../week.js';
 
 const nameOf = (draft) => (draft.workoutId === FREE_WORKOUT.id ? draft.name.toLowerCase() : draft.name) + (draft.date ? ` fra ${dateShort(draft.startedAt)}` : '');
@@ -28,7 +28,8 @@ export function homePage(root) {
   root.append(h('div', { class: 'home' },
     h('header', { class: 'page-head' },
       h('p', { class: 'kicker' }, upper(dateLong(Date.now()))),
-      h('h1', {}, 'Gympartner')),
+      h('h1', {}, 'Gympartner'),
+      h('button', { type: 'button', class: 'icon-btn home-theme', 'aria-label': 'Lyst eller mørkt', onclick: pickTheme }, icon('contrast'))),
     week,
     !last && !draft && h('p', { class: 'home-first' }, 'Velg en økt og skriv inn vektene underveis. Neste gang står de klare.'),
     last && h('a', { class: 'home-last', href: `#logg-${last.id}` },
@@ -40,6 +41,20 @@ export function homePage(root) {
       draft && inProgress(draft),
       others.map((d) => h('a', { class: 'btn btn-block btn-outline', href: `#okt-${draftKey(d)}` }, `Fortsett ${nameOf(d)}`)),
       h('a', { class: `btn btn-block ${draft ? 'btn-outline' : 'btn-primary'}`, href: '#ny' }, icon('plus'), label))));
+}
+
+/** Byttes med en gang, så hun ser det bak arket. */
+function pickTheme() {
+  const rows = [['light', 'Lyst'], ['dark', 'Mørkt'], ['auto', 'Som telefonen']].map(([theme, name]) => h('button', {
+    type: 'button', 'data-theme-choice': theme, onclick: () => { setSettings({ theme }); sync(); },
+  }, name, icon('check')));
+  const sync = () => rows.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === getSettings().theme)));
+  sync();
+  return sheet({
+    title: 'Utseende',
+    body: h('div', { class: 'theme-list', role: 'group', 'aria-label': 'Utseende' }, rows),
+    actions: [{ label: 'Ferdig', kind: 'primary' }],
+  });
 }
 
 /** Teller som øktsiden: uten frivillige øvelser hun ikke har begynt på, og uten runder en byttet øvelse har tatt over. */

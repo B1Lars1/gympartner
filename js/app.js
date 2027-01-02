@@ -13,7 +13,7 @@ import { runPage, savedRunPage } from './pages/run.js';
 import { timerPage } from './pages/timer.js';
 import { statsPage } from './pages/stats.js';
 import { run } from './timer/engine.js';
-import { getSession } from './store.js';
+import { getSession, subscribe } from './store.js';
 import { h, icon, toast } from './ui.js';
 
 const TABS = [
@@ -59,6 +59,7 @@ function render() {
   view.focus({ preventScroll: true });
 }
 
+subscribe(({ settings }) => applyTheme(settings.theme)); // også når en sikkerhetskopi hentes inn
 window.addEventListener('hashchange', render);
 render();
 
