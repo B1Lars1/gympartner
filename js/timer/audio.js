@@ -347,7 +347,7 @@ class VoicePlayer extends ClockPlayer {
   play() {
     super.play();
     this.#say('.', 0); // iOS slipper stemmen til først når den er brukt i et trykk
-    this.#next();
+    this.#next(.1);
   }
 
   pause() {
