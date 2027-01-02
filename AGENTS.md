@@ -72,7 +72,7 @@ Ligger `b1lars1.github.io` ikke i miljøets tillatte verter, kan punkt 4 ikke kj
 - Øvelser med en manual i hver hånd føres som «kg per hånd» (`perHand` i `data/exercises.js`). Øvelser med én manual føres bare som «kg». «Løftet til sammen» teller da begge hendene.
 - Økt 3 **er** intervallene. Det finnes ingen egen fane for dem. Den frivillige styrken på slutten hører til alle programmene.
 - Økt 1 har ingen intervaller. Utfall telles «per bein». Tricepspress i kabel er 3 × 10.
-- «Sirkel» i økt 2: vekten føres én gang per øvelse, og rundene hukes av. Under overskriften står «Supersett», og under der pausen mellom rundene.
+- «Supersett» i økt 2 (het «Sirkel»): vekten føres én gang per øvelse, og rundene hukes av. Mageøkta heter «Mageøkt sirkeltrening».
 - Mageøkta har 20 sek pause mellom øvelsene og 4 min mellom rundene. Hun kan endre begge, og tiden på startknappen følger det som gjenstår. Dette er hun godt fornøyd med.
 - Målet er tre økter per uke, mandag til søndag. Den tredje gir konfetti. Kalenderuker i statistikken skal være der.
 - Hun kan føre økter i ettertid: bla uke for uke på forsiden og trykke på en dag, eller «Tidligere økt» nederst på «Ny økt». Et slikt utkast har egen nøkkel (`okt1@2026-12-30`), så det ikke blandes med økta hun holder på med i dag. Der er det ingen timere, og tallene hentes fra før den dagen.
@@ -107,7 +107,7 @@ Dette kan ikke prøves i Chromium. Si alltid at det må bekreftes på telefonen 
   - Innhold som flytter seg under fingeren, gjør at et dobbelttrykk treffer noe annet. Sett av plassen på forhånd, og se bort fra trykk rett etter et skifte.
   - Et dobbelttrykk på knappen som lukker et ark, kan treffe siden under. Derfor ser `js/ui.js` bort fra trykk på samme sted i 500 ms etter at et ark er lukket.
   - Noe som reagerer i det fingeren berører det, slår også til når hun bare ruller siden. Bruk trykk eller tydelig drag sidelengs, og prøv rulling med fingeren på elementet.
-  - Et påbegynt utkast har et grunnlag (`base`) fra versjonen det ble laget i. Endres `shapeOf` i `store.js`, må det gamle formatet fortsatt kjennes igjen.
+  - Et påbegynt utkast har et grunnlag (`base`) fra versjonen det ble laget i. Endres `shapeOf` i `store.js` eller navnet på en del, må grunnlaget følge med, ellers får hun ikke spørsmålet om å beholde endringene.
   - Testdataene har mange uker med økter, men hun har få. Prøv også med bare noen dager, og helt tomt.
   - `replaceChildren` skriver ut `false` som tekst. Det gjør ikke `h()` i `js/ui.js`.
   - Siden bak et ark skal stå stille. Det sørger `holdPage` i `js/ui.js` for, så nye rulleområder i ark må prøves med drag.

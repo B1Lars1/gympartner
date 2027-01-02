@@ -442,19 +442,30 @@ test('annen oppvarming gjelder økta, og malen bare hvis hun vil ha det sånn ne
   assert.ok(s.ideasFor('oppvarming', 'okt1').includes(plan)); // den opprinnelige er fortsatt ett trykk unna
 });
 
-test('versjon 4: «Supersett» kommer inn under Sirkel i økt 2, også i hennes egen versjon og i utkast', async () => {
+test('versjon 4: Sirkel i økt 2 blir Supersett, og mageøkta får nytt navn, også i hennes egen versjon og i utkast', async () => {
   const before = JSON.parse(store.exportData());
-  const parts = [{ title: 'Sirkel', note: 'Min pause', rounds: true }, { title: 'Min sirkel', rounds: true }, { title: 'Sirkel' }];
-  const workout = (id) => ({ id, name: id, title: 'Min', parts: parts.map((p) => ({ ...p, items: [] })) });
-  const draft = { id: 'd', workoutId: 'okt2', name: 'Økt 2', title: 'Min', startedAt: '2027-01-03T10:00:00.000Z', note: '', parts, entries: [{ exerciseId: 'kneboy', part: 0, sets: [{ kg: 40, reps: 8, sec: null, done: true }] }] };
-  mem.set('gympartner.v1', JSON.stringify({ ...before, version: 4, workouts: [workout('okt2'), workout('egen')], drafts: { 'okt2@2026-12-30': draft } }));
+  const parts = [{ title: 'Sirkel', note: 'Min pause', rounds: true }, { title: 'Mageøkt', rounds: true, timerId: 'mage' }, { title: 'Min sirkel', rounds: true }];
+  const item = { exerciseId: 'kneboy', sets: 1, reps: [8, 8] };
+  const workout = (id) => ({ id, name: id, title: 'Min', parts: parts.map((p, i) => ({ ...p, items: i ? [] : [item] })) });
+  const draft = {
+    id: 'd', workoutId: 'okt2', name: 'Økt 2', title: 'Min', startedAt: '2027-01-03T10:00:00.000Z', note: '', parts,
+    base: JSON.stringify(parts.map((p, i) => [p.title, i ? [] : [['kneboy', 1, null]]])),
+    entries: [{ exerciseId: 'kneboy', part: 0, reps: [8, 8], sets: [{ kg: 40, reps: 8, sec: null, done: true }] }],
+  };
+  const timers = [{ id: 'mage', name: 'Mageøkt', warmup: 0, rest: 99, cooldown: 0, cycles: [] }];
+  mem.set('gympartner.v1', JSON.stringify({ ...before, version: 4, timers, workouts: [workout('okt2'), workout('egen')], drafts: { 'okt2@2026-12-30': draft } }));
   const s = await import('../js/store.js?v4');
-  const subtitles = (x) => x.parts.map((p) => p.subtitle);
-  assert.deepEqual(subtitles(s.getWorkout('okt2')), ['Supersett', undefined, undefined]);
+  const titles = (x) => x.parts.map((p) => p.title);
+  const now = ['Supersett', 'Mageøkt sirkeltrening', 'Min sirkel'];
+  assert.deepEqual(titles(s.getWorkout('okt2')), now);
   assert.equal(s.getWorkout('okt2').parts[0].note, 'Min pause');
-  assert.deepEqual(subtitles(s.getWorkout('egen')), [undefined, undefined, undefined]);
+  assert.deepEqual(titles(s.getWorkout('egen')), ['Sirkel', 'Mageøkt sirkeltrening', 'Min sirkel']);
+  assert.deepEqual([s.getTimer('mage').name, s.getTimer('mage').rest], ['Mageøkt sirkeltrening', 99]);
   const moved = s.getDraft('okt2@2026-12-30');
-  assert.deepEqual(subtitles(moved), ['Supersett', undefined, undefined]);
+  assert.deepEqual(titles(moved), now);
   assert.deepEqual(moved.entries, draft.entries);
+  assert.equal(s.differsFromWorkout(moved), false);
+  moved.entries[0].sets.push({ kg: 40, reps: 8, sec: null, done: true });
+  assert.equal(s.differsFromWorkout(moved), true); // hun får fortsatt spørsmålet om å beholde endringen
   assert.equal(s.getSessions().length, before.sessions.length);
 });

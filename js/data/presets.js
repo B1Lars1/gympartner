@@ -30,7 +30,7 @@ export const PRESETS = [
   { id: '4x4', name: '4x4', warmup: 300, rest: 0, cooldown: 300, cycles: [
     { sets: 4, high: 240, low: 60 },
   ] }, // 30:00
-  { id: 'mage', name: 'Mageøkt', warmup: 0, rest: 240, cooldown: 0, cycles: [
+  { id: 'mage', name: 'Mageøkt sirkeltrening', warmup: 0, rest: 240, cooldown: 0, cycles: [
     { sets: 4, high: 40, low: 20, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
     { sets: 4, high: 40, low: 20, labels: ['Dead bug', 'Russian twist', 'Liggende benhev', 'Sideplanke på kne, bytt side halvveis'] },
   ] }, // 11:20

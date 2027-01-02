@@ -140,12 +140,26 @@ function fromV3(raw) {
   return data;
 }
 
-/** Versjon 4 manglet «Supersett» under Sirkel i økt 2. */
+/** I versjon 4 het supersettet i økt 2 «Sirkel», og mageøkta bare «Mageøkt». Har hun gitt dem egne navn, beholdes de. */
 function fromV4(raw) {
   const data = clone({ ...raw, version: VERSION });
-  const parts = [...(data.workouts ?? []).filter((w) => w.id === 'okt2'), ...Object.values(data.drafts ?? {}).filter((d) => d.workoutId === 'okt2')]
-    .flatMap((x) => x.parts ?? []);
-  for (const part of parts) if (part.rounds && part.title === 'Sirkel') part.subtitle ??= 'Supersett';
+  const newTitle = (part, workoutId) => {
+    if (part.rounds && part.title === 'Sirkel' && workoutId === 'okt2') return 'Supersett';
+    return part.timerId === 'mage' && part.title === 'Mageøkt' ? 'Mageøkt sirkeltrening' : part.title;
+  };
+  for (const w of data.workouts ?? []) for (const part of w.parts) part.title = newTitle(part, w.id);
+  for (const d of Object.values(data.drafts ?? {})) {
+    // Grunnlaget utkastet sammenlignes med, har også navnene i seg.
+    const base = d.base && JSON.parse(d.base);
+    d.parts.forEach((part, i) => {
+      const title = newTitle(part, d.workoutId);
+      if (base?.[i]?.[0] === part.title) base[i][0] = title;
+      part.title = title;
+    });
+    if (base) d.base = JSON.stringify(base);
+  }
+  const mage = data.timers?.find((t) => t.id === 'mage');
+  if (mage?.name === 'Mageøkt') mage.name = 'Mageøkt sirkeltrening';
   return data;
 }
 

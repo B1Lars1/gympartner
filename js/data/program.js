@@ -2,7 +2,7 @@
 // da ligger hennes versjon i lageret, og denne brukes ikke lenger.
 //
 // Økt: { id, name, title, footnote?, parts }
-// Del: { title, subtitle?, note?, items, rounds?, bonus?, timerId?, plan? }
+// Del: { title, note?, items, rounds?, bonus?, timerId?, plan? }
 //   rounds  sirkel: øvelsene gjøres etter hverandre, runde for runde (alle har like mange sett)
 //   bonus   frivillig del
 //   timerId timeren som går gjennom øvelsene i delen
@@ -47,8 +47,7 @@ export const WORKOUTS = [
         ],
       },
       {
-        title: 'Sirkel',
-        subtitle: 'Supersett',
+        title: 'Supersett',
         note: '2–3 min pause mellom rundene',
         rounds: true,
         items: [
@@ -59,7 +58,7 @@ export const WORKOUTS = [
         ],
       },
       {
-        title: 'Mageøkt',
+        title: 'Mageøkt sirkeltrening',
         rounds: true,
         timerId: 'mage',
         items: [
