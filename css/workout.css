@@ -191,9 +191,10 @@
 .wo-times-name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .wo-times svg { width: 16px; height: 16px; color: var(--ink-3); }
 
-.wo-edit { position: relative; margin-inline-start: 10px; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 500; }
+.wo-text { overflow-wrap: anywhere; }
+.wo-text:not(:empty) { margin-inline-end: 10px; } /* ikke på knappen: da får den innrykk når den havner på neste linje */
+.wo-edit { position: relative; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 500; }
 .wo-edit::after { content: ""; position: absolute; inset: -14px -12px; } /* trykkflate på minst 48 px */
-.wo-meta > span:empty + .wo-edit { margin-inline-start: 0; }
 .wo-activity { margin-top: 16px; color: var(--ink); }
 
 /* ---------- Avslutning og oppsummering ---------- */

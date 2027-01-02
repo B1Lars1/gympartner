@@ -326,11 +326,12 @@ export function readKey(key) {
 
 const earlier = (before) => (before ? state.sessions.filter((s) => s.startedAt < before) : state.sessions);
 
-/** Forslag til oppvarming og tøying: det hun har i økta fra før, det hun har gjort sist, og noen vanlige. */
+/** Forslag til oppvarming og tøying: det hun har i økta, det som sto der fra start, det hun har gjort sist, og noen vanlige. */
 export function ideasFor(exerciseId, workoutId) {
-  const inPlan = getWorkout(workoutId)?.parts.flatMap((p) => p.items).filter((x) => x.exerciseId === exerciseId) ?? [];
+  const inPlan = [getWorkout(workoutId), WORKOUTS.find((w) => w.id === workoutId)]
+    .flatMap((w) => w?.parts ?? []).flatMap((p) => p.items).filter((x) => x.exerciseId === exerciseId);
   const before = getSessions().flatMap((s) => s.entries).filter((e) => e.exerciseId === exerciseId);
-  const own = [...new Set([...inPlan, ...before].map((x) => x.detail).filter(Boolean))].slice(0, 3);
+  const own = [...new Set([...inPlan, ...before].map((x) => x.detail).filter(Boolean))].slice(0, 4);
   return [...new Set([...own, ...getExercise(exerciseId).ideas ?? []])];
 }
 

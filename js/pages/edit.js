@@ -264,13 +264,16 @@ export function editPage(root, workoutId) {
   /** Rekkefølgen øktene står i når hun velger økt. */
   const sortWorkouts = () => {
     const list = h('ul', { class: 'ed-sort' });
+    let movedAt = 0;
     const draw = () => {
       const workouts = getWorkouts();
       list.replaceChildren(...workouts.map((w, i) => {
         const button = (dir, name, label) => h('button', {
           type: 'button', class: 'icon-btn', 'data-dir': dir, 'aria-label': `Flytt ${w.name} ${label}`, 'aria-disabled': String(!workouts[i + dir]),
           onclick: () => {
-            if (!workouts[i + dir]) return;
+            // Raden flytter seg bort fra fingeren, så det andre trykket i et dobbelttrykk ville flyttet naboen tilbake.
+            if (!workouts[i + dir] || performance.now() - movedAt < 350) return;
+            movedAt = performance.now();
             workouts.splice(i + dir, 0, ...workouts.splice(i, 1));
             setWorkouts(workouts);
             draw();

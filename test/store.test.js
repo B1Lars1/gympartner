@@ -439,4 +439,5 @@ test('annen oppvarming gjelder økta, og malen bare hvis hun vil ha det sånn ne
   assert.deepEqual(s.ideasFor('oppvarming', 'okt1').slice(0, 2), [plan, '10 min på romaskin']);
   s.saveWorkout(s.workoutFrom(draft));
   assert.equal(s.buildDraft('okt1').entries[0].detail, '10 min på romaskin');
+  assert.ok(s.ideasFor('oppvarming', 'okt1').includes(plan)); // den opprinnelige er fortsatt ett trykk unna
 });

@@ -221,7 +221,7 @@ function fold({ id, name, meta, done, pinned, body, syncBody, opened, onremove }
 /** Rad som bare hukes av: oppvarming, tøying og intervaller. meta() gir linja under navnet. */
 function checkItem({ ex, meta, isDone, toggle, extra, onremove, onedit }) {
   const check = checkButton(`${ex.name}, ferdig`, isDone, toggle);
-  const metaEl = h('span');
+  const metaEl = h('span', { class: 'wo-text' });
   const edit = onedit && h('button', { type: 'button', class: 'wo-edit', 'aria-label': `Endre ${lower(ex.name)}`, onclick: onedit }, 'Endre');
   const line = h('p', { class: 'wo-meta' }, metaEl, edit);
   const el = h('li', { class: 'wo-item', 'data-id': ex.id },
@@ -351,8 +351,9 @@ function renderWorkout(root, key, mount) {
   const count = h('span', { class: 'num' });
   const fill = h('i');
   const sortButton = h('button', { type: 'button', class: 'wo-quiet', onclick: () => { clearUndo(); sorting = !sorting; build(); } });
-  const progress = h('div', { class: 'wo-progress' },
-    h('div', { class: 'wo-progress-row' }, count, sortButton), warning.el, h('span', { class: 'wo-bar', 'aria-hidden': 'true' }, fill));
+  const row = h('div', { class: 'wo-progress-row' }, count, sortButton);
+  const bar = h('span', { class: 'wo-bar', 'aria-hidden': 'true' }, fill);
+  const progress = h('div', { class: 'wo-progress' }, row, warning.el, bar); // varselet må kunne stå alene
   const box = h('div', { class: 'wo-parts' });
   const note = noteField(draft, changed);
   const finishButton = h('button', { type: 'button', class: 'btn btn-primary btn-block', onclick: finish }, date ? 'Lagre økta' : 'Fullfør økta');
@@ -373,6 +374,7 @@ function renderWorkout(root, key, mount) {
     sortButton.textContent = sorting ? 'Ferdig' : 'Endre rekkefølge';
     progress.hidden = empty && !started;
     sortButton.hidden = !sorting && !draft.parts.some((_, i) => entriesIn(i).length > 1);
+    row.hidden = bar.hidden = !sets.length && sortButton.hidden; // ellers blir det en tom rute
     note.hidden = sorting || (empty && !started);
     end.hidden = sorting || (empty && !started);
     finishButton.hidden = empty;
@@ -1162,7 +1164,7 @@ function changesIn(template, plan) {
       const more = a && b && !rounds && a.sets !== b.sets;
       const other = a && b && !isSwap && a.detail !== b.detail;
       const c = isSwap ? change(true, `${name(b)} i stedet for ${lower(name(a))}${more ? `, ${b.sets} sett` : ''}`)
-        : a && b ? change(more || other, other ? `${name(b)}: ${b.detail ? lower(b.detail) : 'uten beskrivelse'}` : `${name(b)}: ${b.sets} sett i stedet for ${a.sets}`)
+        : a && b ? change(more || other, other ? `${name(b)}: ${b.detail ? lower(b.detail) : 'uten tekst'}` : `${name(b)}: ${b.sets} sett i stedet for ${a.sets}`)
           : b ? change(true, `${name(b)} er lagt til`) : change(true, `${name(a)} er tatt ut`);
       return [key, () => {
         const item = a && b ? (c.on ? { ...(isSwap ? b : a), sets: b.sets, detail: b.detail } : a) : (b ? c.on && b : !c.on && a);
